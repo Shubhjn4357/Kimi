@@ -1,106 +1,88 @@
-# 🍿 openScreen (openAnime)
+# Kimi — Full-Stack Streaming & Media Discovery
 
-openScreen is a feature-rich, high-performance, and beautifully designed streaming and discovery web application. It allows users to seamlessly browse, search, and watch **Anime**, **Movies**, and **TV Series** in a unified, modern interface.
+**Kimi** is a unified, zero-backend-required streaming, indexing, and media discovery web application built with **Next.js 15 (App Router)**, **React 19**, **Tailwind CSS v4**, and **OpenNext for Cloudflare Workers**, backed by **Cloudflare D1 + Drizzle ORM**.
 
-Developed using **React 19**, **Vite**, and **Tailwind CSS v4**, the app provides a smooth, native-like experience with premium UI aesthetics, fluid transitions, and responsive layout designs.
-
----
-
-## 🌟 Key Features
-
-- **🎭 Multi-Category Gateway:** Choose between **Anime**, **Movies**, or **TV Series** at launch with a sleek, Netflix-style selector.
-- **🔍 Fast Search & History:** Instant search functionality with category filters and local search history memory.
-- **📑 Detailed Media Pages:** In-depth information for every title, including ratings, synopses, genres, trailers, recommendations, and related media.
-- **📺 Integrated Custom Players:** 
-  - **Anime Player:** Multi-episode streaming with automatic sub/dub selections.
-  - **TV Player:** Episode and season selector with automated continuity.
-  - **Movie Player:** One-click instant streaming.
-- **⏳ Continue Watching:** Remembers your viewing progress (history) and lets you pick up right where you left off.
-- **❤️ Watchlist System:** Save your favorite titles to access them quickly from your personalized library.
-- **✨ Fluid Animations:** Smooth micro-interactions, page transitions, and layouts powered by **Framer Motion**.
-- **📱 Fully Responsive:** Adaptive design tailored for mobile devices, tablets, and desktops.
+It combines official metadata providers (**MyAnimeList / Jikan**, **AniList**, **TMDB**, **Cinemeta**) with real-time multi-source indexing (**Anikoto**, **Kimi Direct MP4**, **Torrentio**, **Nyaa.si**, **EXT.to**, **1337x**, **PirateBay**, **Kayoanime**) and automatic deduplication, quality ranking, and broken-link recovery.
 
 ---
 
-## 🛠️ Technology Stack
+## Features
 
-- **Framework:** React 19 (TypeScript)
-- **Styling:** Tailwind CSS v4 (with `@tailwindcss/vite` plugin)
-- **Build Tooling:** Vite 8 & oxfmt
-- **Routing:** React Router v8
-- **Animations:** Framer Motion
-- **Icons:** Lucide React
-- **Data APIs:**
-  - **MyAnimeList (MAL) & Jikan API** (Anime data & details)
-  - **The Movie Database (TMDB)** (Movies & TV Series metadata)
-  - **Anikoto & SubDub API** (Anime streaming links)
-  - **VidLink API** (Movie & TV Series streaming links)
+- **Swipeable Hero Spotlight Carousel:** Multi-slide hero carousel across **Anime**, **Movies**, and **TV Series** with touch/pointer swipe, arrow controls, and auto-rotation.
+- **Persistent Cloudflare D1 Cache (Drizzle ORM):** Stores categorized feeds and title sources in `kimi_feeds` and `kimi_media` SQLite tables so repeated visits load instantly without re-scraping.
+- **Automatic Broken-Link Re-Scrape:** Verifies HTTP source links on page load and automatically re-scrapes fresh working links if any cached link is dead.
+- **Multi-Source Streaming & Downloads:**
+  - **Anime:** Anikoto catalog (`Home`, `Updated`, `Added`, `Popular`, `Upcoming`, `Ongoing`, `Completed`, `Types`, `A–Z List`) + live `SUB`/`DUB` stream servers + `Nyaa.si` / `Kayoanime` / `EXT.to` sources.
+  - **Movies & TV Series:** Direct MP4 streams & multi-resolution downloads (`360p`, `480p`, `1080p`, `4K`) + `Torrentio` / `YTS` / `PirateBay` / `1337x` / `EXT.to` magnet & `.torrent` links.
+- **Dynamic Skeleton Loading:** Responsive skeleton placeholders across Home, Discover, and detail source panels.
+- **Watchlist & Continue Watching:** Local persistence for watch progress, episode tracking, and saved titles.
 
 ---
 
-## 🚀 Getting Started
+## Tech Stack
 
-### Prerequisites
-
-Make sure you have [Node.js](https://nodejs.org/) installed (v18+ recommended).
-
-### Installation
-
-1. **Clone the repository:**
-   ```bash
-   git clone https://github.com/rudrarathod/openAnime.git
-   cd openAnime
-   ```
-
-2. **Install dependencies:**
-   ```bash
-   npm install
-   ```
-
-3. **Run the development server:**
-   ```bash
-   npm run dev
-   ```
-
-4. **Open in browser:**
-   Open your browser and navigate to `http://localhost:3000` (or the port specified in your console).
+- **Frontend / Edge API:** Next.js 15, React 19, TypeScript, Tailwind CSS v4, Framer Motion
+- **Deployment Target:** Cloudflare Workers via `@opennextjs/cloudflare` (`web/wrangler.jsonc`)
+- **Database & ORM:** Cloudflare D1 (SQLite) + `drizzle-orm/d1` (`web/src/lib/kimi/schema.ts`, `web/src/lib/kimi/db.ts`)
+- **Optional External Backend:** `backend/` (Hono + Obscura) if `BACKEND_URL` is configured
 
 ---
 
-## 📦 Project Structure
+## Project Structure
 
 ```text
-src/
-├── api/             # API clients & mappings (MAL, Jikan, TMDB, Anikoto)
-├── components/      # Reusable UI & Layout components
-│   ├── layout/      # Sidebar, TopBar, BottomNav, SearchBar
-│   └── ui/          # AnimeCard, ServerSelector, SplashScreen, etc.
-├── context/         # React Contexts (Watchlist, ContinueWatching, MediaType)
-├── hooks/           # Custom React hooks (useDebounce, useRecentSearches)
-├── pages/           # Page views (Home, Discover, Search, Watchlist, Details, Players)
-├── utils/           # Utility helpers (API cache, styling tailwind-merge, ratings)
-├── App.tsx          # Primary application entry & provider setup
-├── index.css        # Tailwind CSS imports & global design tokens
-├── main.tsx         # React DOM mounting & entrypoint
-└── routes.tsx       # Application routing definition (React Router)
+openScreen/
+├── web/                              # Next.js 15 App Router + OpenNext Cloudflare Worker
+│   ├── migrations/
+│   │   └── 0001_kimi_cache.sql       # D1 SQLite schema (kimi_feeds, kimi_media)
+│   ├── src/
+│   │   ├── api/                      # Client API helpers (kimi, mal, tmdb, anikoto, jikan)
+│   │   ├── app/api/kimi/[...path]/   # Edge API route handler (feeds, search, sources, anikoto)
+│   │   ├── components/               # Reusable UI (HeroBanner, Carousel, TorrentSourcesPanel, Skeletons)
+│   │   ├── lib/kimi/                 # Scrapers, Drizzle D1 cache, organizer, release parser
+│   │   └── views/                    # Home, Discover, Search, Details, Watch, Watchlist
+│   ├── drizzle.config.ts
+│   └── wrangler.jsonc                # Cloudflare Worker + D1 binding config
+└── backend/                          # Optional standalone Node/Hono + Obscura service
 ```
 
 ---
 
-## ⚙️ Development Scripts
+## Edge API Endpoints (`/api/kimi/*`)
 
-In the project directory, you can run:
-
-| Script | Command | Description |
-|:---|:---|:---|
-| `npm run dev` | `vite` | Runs the app in development mode with hot-reloading. |
-| `npm run build` | `vite build` | Builds the app for production in the `dist` folder. |
-| `npm run preview` | `vite preview` | Serves the production build locally for previewing. |
-| `npm run lint` | `tsc --noEmit` | Runs the TypeScript compiler to check for type errors. |
-| `npm run format` | `oxfmt` | Formats all code files using `oxfmt`. |
+| Endpoint | Description |
+| :--- | :--- |
+| `GET /api/kimi/health` | Health & edge mode status |
+| `GET /api/kimi/feeds/all?category=anime\|movie\|tv` | Cache-first categorized trending/latest/4K/batch feeds |
+| `GET /api/kimi/search?q=...&category=...` | Deduplicated multi-source search with metadata enrichment |
+| `GET /api/kimi/sources?title=...&category=...` | Ranked stream, direct MP4, `.torrent`, and magnet sources (auto-verifies links) |
+| `GET /api/kimi/anikoto/catalog?section=...&page=1` | Anikoto catalog sections (`updated`, `added`, `popular`, `upcoming`, `ongoing`, `completed`, `type/*`, `az-list/all`) |
+| `GET /api/kimi/anikoto/watch?slug=...&ep=1` | Resolves episode list and `SUB`/`DUB` stream servers |
 
 ---
 
-## 🔒 API Proxy Configuration
+## Local Development & Cloudflare Deployment
 
-The application is pre-configured with a Vite server proxy (`vite.config.ts`) to avoid CORS issues when fetching data from **MyAnimeList** and other sources. No local environment keys are strictly required to run the development server as it uses pre-configured endpoints and proxies.
+```bash
+# Install dependencies (from repo root)
+npm install
+
+# Run web dev server
+npm --workspace=web run dev
+
+# Type-check & build Cloudflare Worker bundle
+npm --workspace=web run lint
+npm --workspace=web run build:cf
+
+# Deploy to Cloudflare Workers
+npm --workspace=web run deploy
+```
+
+### Cloudflare D1 & Environment Variables
+
+In `web/wrangler.jsonc`, the D1 binding `DB` is configured for `kimi-db`. Optionally configure in Cloudflare Workers **Variables and Secrets**:
+
+- `KIMI_FEED_TTL_MS` — Feed cache refresh interval in ms (default `21600000` = 6 hours)
+- `KIMI_SOURCES_TTL_MS` — Title sources cache refresh interval in ms (default `43200000` = 12 hours)
+- `KIMI_API_KEY` — Optional API key required via `x-kimi-key` / `Authorization: Bearer`
+- `TMDB_API_KEY` — Optional custom TMDB API key

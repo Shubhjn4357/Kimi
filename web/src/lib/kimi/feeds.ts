@@ -1,7 +1,7 @@
 import { CategorizedFeedsResponse, MediaCategory, OrganizedMediaItem, RawScrapedItem, TorrentSource } from "./types";
 import { scrape1337xEdge, scrapeApibayEdge, scrapeExtEdge, scrapeNyaaEdge } from "./sources";
 import { searchKayoanime } from "./kayoanime";
-import { fetchMovieBoxSources } from "./moviebox";
+import { fetchKimiDirectSources } from "./kimiDirect";
 import { fetchCinemetaCatalog, fetchTorrentioStreams } from "./torrentio";
 import { buildCategorizedBuckets, deduplicateAndOrganize, mergeSimilarByMetadata } from "./organizer";
 import {
@@ -177,14 +177,14 @@ export async function findSourcesForTitleEdge(params: {
     query = `${title} ${String(episode).padStart(2, "0")}`;
   }
 
-  const [torrentioRaw, movieBoxRaw, organized] = await Promise.all([
+  const [torrentioRaw, kimiDirectRaw, organized] = await Promise.all([
     extraTorrentio,
-    fetchMovieBoxSources({ title, category, season, episode }),
+    fetchKimiDirectSources({ title, category, season, episode }),
     searchOrganizedMediaEdge(query, category),
   ]);
 
   const combined = [
-    ...deduplicateAndOrganize([...movieBoxRaw, ...torrentioRaw], category).flatMap((i) => i.sources),
+    ...deduplicateAndOrganize([...kimiDirectRaw, ...torrentioRaw], category).flatMap((i) => i.sources),
     ...organized.flatMap((i) => i.sources),
   ];
 
