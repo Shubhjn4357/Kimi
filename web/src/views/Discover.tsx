@@ -41,7 +41,8 @@ const FORMAT_FILTERS: { id: FormatFilter; label: string }[] = [
 
 export default function Discover() {
   const { activeMediaType } = useMediaType();
-  const [discoverMode, setDiscoverMode] = useState<"genres" | "formats">("genres");
+  const [discoverMode, setDiscoverMode] = useState<"browse" | "genres" | "formats">("genres");
+  const [selectedBrowse, setSelectedBrowse] = useState({ id: "updated", label: "Updated", malType: "airing" });
   const [formatFilter, setFormatFilter] = useState<FormatFilter>("all");
   const [kimiFeeds, setKimiFeeds] = useState<KimiCategorizedFeeds | null>(null);
   const [kimiLoading, setKimiLoading] = useState(false);
@@ -126,7 +127,7 @@ export default function Discover() {
     async function loadGenreItems() {
       try {
         if (activeMediaType === "anime") {
-          const res = await fetchAnimeByGenre(selectedAnimeGenre.id, 1, 24);
+          const res = discoverMode === "browse" ? await fetchMalRanking(selectedBrowse.malType, 24, 0) : await fetchAnimeByGenre(selectedAnimeGenre.id, 1, 24);
           if (!isMounted) return;
 
           const mapped: AnimeProp[] = res.map((item) => ({
@@ -255,6 +256,14 @@ export default function Discover() {
           </div>
 
           <div className="inline-flex p-1 rounded-xl bg-background border border-border/60 gap-1">
+            {activeMediaType === "anime" && (
+              <button
+                onClick={() => setDiscoverMode("browse")}
+                className={`px-3 py-1 rounded-lg text-xs font-bold cursor-pointer transition-colors ${discoverMode === "browse" ? "bg-primary text-primary-foreground" : "text-muted-foreground hover:text-foreground"}`}
+              >
+                Status &amp; Types
+              </button>
+            )}
             <button
               onClick={() => setDiscoverMode("genres")}
               className={`px-3 py-1 rounded-lg text-xs font-bold cursor-pointer transition-colors ${
@@ -279,7 +288,32 @@ export default function Discover() {
         </div>
 
         <div className="flex flex-wrap gap-2 pt-1">
-          {discoverMode === "formats"
+          {discoverMode === "browse" && activeMediaType === "anime"
+            ? [
+                { id: "updated", label: "Updated", malType: "airing" },
+                { id: "added", label: "Added", malType: "airing" },
+                { id: "popular", label: "Popular", malType: "bypopularity" },
+                { id: "upcoming", label: "Upcoming", malType: "upcoming" },
+                { id: "ongoing", label: "Ongoing", malType: "airing" },
+                { id: "completed", label: "Completed", malType: "all" },
+                { id: "tv", label: "TV", malType: "tv" },
+                { id: "movie", label: "Movie", malType: "movie" },
+                { id: "ova", label: "OVA", malType: "ova" },
+                { id: "special", label: "Special", malType: "special" },
+              ].map((f) => (
+                <button
+                  key={f.id}
+                  onClick={() => setSelectedBrowse(f)}
+                  className={`px-3.5 py-1.5 rounded-xl text-xs sm:text-sm font-medium transition-all duration-200 cursor-pointer ${
+                    selectedBrowse.id === f.id
+                      ? "bg-primary text-primary-foreground font-bold shadow-md shadow-primary/20"
+                      : "bg-card text-muted-foreground hover:text-foreground border border-border/50"
+                  }`}
+                >
+                  {f.label}
+                </button>
+              ))
+            : discoverMode === "formats"
             ? FORMAT_FILTERS.map((fmt) => {
                 const isSelected = formatFilter === fmt.id;
                 return (
