@@ -27,6 +27,7 @@ export default function TorrentSourcesPanel({
   const [sources, setSources] = useState<KimiTorrentSource[]>([]);
   const [anikoto, setAnikoto] = useState<AnikotoWatchData | null>(null);
   const [activeEmbed, setActiveEmbed] = useState<string | null>(null);
+  const [activeMp4, setActiveMp4] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
 
   const loadSources = async (forceRefresh = false) => {
@@ -120,6 +121,12 @@ export default function TorrentSourcesPanel({
         </div>
       )}
 
+      {activeMp4 && (
+        <div className="aspect-video w-full rounded-xl overflow-hidden border border-primary/30 bg-black">
+          <video src={activeMp4} controls autoPlay className="w-full h-full" />
+        </div>
+      )}
+
       {loading ? (
         <div className="space-y-2 py-2">
           {Array.from({ length: 3 }).map((_, idx) => (
@@ -171,6 +178,15 @@ export default function TorrentSourcesPanel({
 
               {(src.magnet || src.downloadUrl || src.torrentUrl) && (
                 <div className="flex items-center gap-2 shrink-0 flex-wrap">
+                  {src.downloadUrl && /\.mp4(\?|$)/i.test(src.downloadUrl) && (
+                    <button
+                      type="button"
+                      onClick={() => setActiveMp4(src.downloadUrl!)}
+                      className="px-3 py-1.5 rounded-lg bg-primary hover:bg-primary/90 text-white text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer transition-colors"
+                    >
+                      <Play className="w-3.5 h-3.5 fill-current" /> Play MP4
+                    </button>
+                  )}
                   {src.magnet && (
                     <Link
                       to={`/watch/torrent?title=${encodeURIComponent(title)}&magnet=${encodeURIComponent(src.magnet)}`}
@@ -202,6 +218,15 @@ export default function TorrentSourcesPanel({
                       <FileDown className="w-3.5 h-3.5" />
                       <span className="hidden sm:inline">.torrent</span>
                     </a>
+                  )}
+                  {src.downloadUrl && /\.mp4(\?|$)/i.test(src.downloadUrl) && (
+                    <button
+                      type="button"
+                      onClick={() => setActiveMp4(src.downloadUrl!)}
+                      className="px-3 py-1.5 rounded-lg bg-primary hover:bg-primary/90 text-white text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer transition-colors"
+                    >
+                      <Play className="w-3.5 h-3.5 fill-current" /> Play MP4
+                    </button>
                   )}
                   {src.magnet && (
                     <a
