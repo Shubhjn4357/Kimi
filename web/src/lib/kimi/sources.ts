@@ -1,6 +1,15 @@
-import * as cheerio from "cheerio";
 import { MediaCategory, RawScrapedItem } from "./types";
 import { parseSizeToBytes } from "./releaseParser";
+
+function stripTags(s: string): string {
+  return s.replace(/<[^>]+>/g, " ").replace(/\s+/g, " ").trim();
+}
+
+function extractXmlTag(block: string, tag: string): string {
+  const escaped = tag.replace(":", "\\:");
+  const m = block.match(new RegExp(`<${escaped}[^>]*>([\\s\\S]*?)<\\/${escaped}>`, "i"));
+  return m ? m[1].replace(/<!\[CDATA\[([\s\S]*?)\]\]>/g, "$1").trim() : "";
+}
 
 const TRACKERS = [
   "udp://tracker.opentrackr.org:1337/announce",
@@ -44,44 +53,51 @@ export async function scrapeNyaaEdge(options: {
     7000
   );
   if (html) {
-    const $ = cheerio.load(html);
     const items: RawScrapedItem[] = [];
-    $("table.torrent-list tbody tr").each((_, row) => {
-      const tds = $(row).find("td");
-      if (tds.length < 7) return;
-      const titleEl = $(tds[1]).find("a").filter((__, el) => !$(el).hasClass("comments")).last();
-      const rawTitle = titleEl.attr("title") || titleEl.text().trim();
-      if (!rawTitle) return;
-      const magnet = $(tds[2]).find('a[href^="magnet:"]').attr("href");
-      const size = $(tds[3]).text().trim() || "0 B";
-      const ts = $(tds[4]).attr("data-timestamp");
+    const rowRegex = /<tr[^>]*class="[^"]*"[^>]*>([\s\S]*?)<\/tr>/gi;
+    let rm: RegExpExecArray | null;
+    while ((rm = rowRegex.exec(html)) !== null && items.length < limit) {
+      const row = rm[1];
+      const magnetMatch = row.match(/href="(magnet:\?xt=urn:btih:[^"]+)"/i);
+      if (!magnetMatch) continue;
+      const tds = row.match(/<td[^>]*>[\s\S]*?<\/td>/gi) || [];
+      if (tds.length < 7) continue;
+      const titleMatch =
+        tds[1].match(/title="([^"]+)"[^>]*>[^<]*<\/a>\s*$/i) ||
+        tds[1].match(/<a[^>]+href="\/view\/\d+"[^>]*>([^<]+)<\/a>/i);
+      const rawTitle = stripTags(titleMatch?.[1] || "");
+      if (!rawTitle) continue;
+      const size = stripTags(tds[3]) || "0 B";
+      const tsMatch = tds[4].match(/data-timestamp="(\d+)"/i);
       items.push({
         site: "nyaa",
         rawTitle,
         category,
-        magnet,
+        magnet: magnetMatch[1].replace(/&amp;/g, "&"),
         size,
         sizeBytes: parseSizeToBytes(size),
-        seeders: parseInt($(tds[5]).text().trim(), 10) || 0,
-        leechers: parseInt($(tds[6]).text().trim(), 10) || 0,
-        publishedAt: ts ? new Date(Number(ts) * 1000).toISOString() : new Date().toISOString(),
+        seeders: parseInt(stripTags(tds[5]), 10) || 0,
+        leechers: parseInt(stripTags(tds[6]), 10) || 0,
+        publishedAt: tsMatch ? new Date(Number(tsMatch[1]) * 1000).toISOString() : new Date().toISOString(),
       });
-    });
-    if (items.length > 0) return items.slice(0, limit);
+    }
+    if (items.length > 0) return items;
   }
 
   // RSS XML fallback
   const xml = await safeFetchText(`https://nyaa.si/?page=rss&c=${catCode}&q=${encodeURIComponent(q)}`, 7000);
   if (!xml) return [];
-  const $ = cheerio.load(xml, { xmlMode: true });
   const rssItems: RawScrapedItem[] = [];
-  $("item").each((_, el) => {
-    const rawTitle = $(el).find("title").text().trim();
-    if (!rawTitle) return;
-    const infoHash = $(el).find("nyaa\\:infoHash, infoHash").text().trim();
-    const link = $(el).find("link").text().trim();
-    const size = $(el).find("nyaa\\:size, size").text().trim() || "0 B";
-    const pubDate = $(el).find("pubDate").text().trim();
+  const itemRegex = /<item>([\s\S]*?)<\/item>/gi;
+  let im: RegExpExecArray | null;
+  while ((im = itemRegex.exec(xml)) !== null && rssItems.length < limit) {
+    const el = im[1];
+    const rawTitle = extractXmlTag(el, "title");
+    if (!rawTitle) continue;
+    const infoHash = extractXmlTag(el, "nyaa:infoHash") || extractXmlTag(el, "infoHash");
+    const link = extractXmlTag(el, "link");
+    const size = extractXmlTag(el, "nyaa:size") || extractXmlTag(el, "size") || "0 B";
+    const pubDate = extractXmlTag(el, "pubDate");
     rssItems.push({
       site: "nyaa",
       rawTitle,
@@ -90,12 +106,12 @@ export async function scrapeNyaaEdge(options: {
       torrentUrl: link.endsWith(".torrent") ? link : undefined,
       size,
       sizeBytes: parseSizeToBytes(size),
-      seeders: parseInt($(el).find("nyaa\\:seeders, seeders").text().trim(), 10) || 0,
-      leechers: parseInt($(el).find("nyaa\\:leechers, leechers").text().trim(), 10) || 0,
+      seeders: parseInt(extractXmlTag(el, "nyaa:seeders") || extractXmlTag(el, "seeders"), 10) || 0,
+      leechers: parseInt(extractXmlTag(el, "nyaa:leechers") || extractXmlTag(el, "leechers"), 10) || 0,
       publishedAt: pubDate ? new Date(pubDate).toISOString() : new Date().toISOString(),
     });
-  });
-  return rssItems.slice(0, limit);
+  }
+  return rssItems;
 }
 
 /**
@@ -168,26 +184,29 @@ export async function scrape1337xEdge(options: {
           : `${base}/popular-${category === "movie" ? "movies" : category === "tv" ? "tv" : "anime"}/`;
         const html = await safeFetchText(url, 4500);
         if (!html) throw new Error("Empty");
-        const $ = cheerio.load(html);
         const list: RawScrapedItem[] = [];
-        $("table.table-list tbody tr").each((_, row) => {
-          const anchor = $(row).find("td.name a[href^='/torrent/']").first();
-          const rawTitle = anchor.text().trim();
-          const href = anchor.attr("href");
-          if (!rawTitle || !href) return;
-          const size = $(row).find("td.size").clone().children().remove().end().text().trim() || "0 B";
+        const trRegex = /<tr[^>]*>([\s\S]*?)<\/tr>/gi;
+        let m: RegExpExecArray | null;
+        while ((m = trRegex.exec(html)) !== null) {
+          const row = m[1];
+          const aMatch = row.match(/href="(\/torrent\/[^"]+)"[^>]*>([^<]+)<\/a>/i);
+          if (!aMatch) continue;
+          const sizeMatch = row.match(/class="[^"]*size[^"]*"[^>]*>([^<]+)/i);
+          const seedMatch = row.match(/class="[^"]*seeds[^"]*"[^>]*>(\d+)/i);
+          const leechMatch = row.match(/class="[^"]*leeches[^"]*"[^>]*>(\d+)/i);
+          const size = stripTags(sizeMatch?.[1] || "0 B");
           list.push({
             site: "1337x",
-            rawTitle,
+            rawTitle: stripTags(aMatch[2]),
             category,
-            pageUrl: `${base}${href}`,
+            pageUrl: `${base}${aMatch[1]}`,
             size,
             sizeBytes: parseSizeToBytes(size),
-            seeders: parseInt($(row).find("td.seeds").text().trim(), 10) || 0,
-            leechers: parseInt($(row).find("td.leeches").text().trim(), 10) || 0,
+            seeders: parseInt(seedMatch?.[1] || "0", 10) || 0,
+            leechers: parseInt(leechMatch?.[1] || "0", 10) || 0,
             publishedAt: new Date().toISOString(),
           });
-        });
+        }
         if (list.length === 0) throw new Error("No rows");
         return list.slice(0, options.limit ?? 8);
       })
@@ -199,8 +218,8 @@ export async function scrape1337xEdge(options: {
         if (!item.pageUrl) return;
         const detail = await safeFetchText(item.pageUrl, 4500);
         if (!detail) return;
-        const $ = cheerio.load(detail);
-        item.magnet = $('a[href^="magnet:"]').first().attr("href");
+        const mag = detail.match(/href="(magnet:\?xt=urn:btih:[^"]+)"/i);
+        if (mag) item.magnet = mag[1].replace(/&amp;/g, "&");
       })
     );
     return top.filter((i) => Boolean(i.magnet));
@@ -228,25 +247,27 @@ export async function scrapeExtEdge(options: {
 
   const html = await safeFetchText(url, 5000);
   if (!html) return [];
-  const $ = cheerio.load(html);
   const items: RawScrapedItem[] = [];
-  $("table tbody tr").each((_, row) => {
-    const anchor = $(row).find("a").filter((__, el) => $(el).text().trim().length > 3).first();
-    const rawTitle = anchor.attr("title")?.trim() || anchor.text().trim();
-    if (!rawTitle) return;
-    const magnet = $(row).find('a[href^="magnet:"]').attr("href");
-    if (!magnet) return;
+  const trRegex = /<tr[^>]*>([\s\S]*?)<\/tr>/gi;
+  let m: RegExpExecArray | null;
+  while ((m = trRegex.exec(html)) !== null && items.length < (options.limit ?? 25)) {
+    const row = m[1];
+    const mag = row.match(/href="(magnet:\?xt=urn:btih:[^"]+)"/i);
+    if (!mag) continue;
+    const titleMatch = row.match(/title="([^"]{4,})"/i) || row.match(/<a[^>]+href="\/[^"]+"[^>]*>([^<]{4,})<\/a>/i);
+    const rawTitle = stripTags(titleMatch?.[1] || "");
+    if (!rawTitle) continue;
     items.push({
       site: "ext",
       rawTitle,
       category,
-      magnet,
+      magnet: mag[1].replace(/&amp;/g, "&"),
       size: "Unknown",
       sizeBytes: 0,
       seeders: 0,
       leechers: 0,
       publishedAt: new Date().toISOString(),
     });
-  });
-  return items.slice(0, options.limit ?? 25);
+  }
+  return items;
 }

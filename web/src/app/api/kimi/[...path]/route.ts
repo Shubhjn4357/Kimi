@@ -1,15 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
-import { MediaCategory } from "../../../../lib/kimi/types";
-import {
-  findSourcesForTitleEdge,
-  getCategorizedFeedEdge,
-  searchOrganizedMediaEdge,
-} from "../../../../lib/kimi/feeds";
-import {
-  fetchAnikotoCatalog,
-  resolveAnikotoWatch,
-  searchAnikotoByTitle,
-} from "../../../../lib/kimi/anikoto";
+import type { MediaCategory } from "../../../../lib/kimi/types";
 
 export const dynamic = "force-dynamic";
 
@@ -117,24 +107,28 @@ export async function GET(
     }
 
     if (route === "feeds/all") {
+      const { getCategorizedFeedEdge } = await import("../../../../lib/kimi/feeds");
       const cat = parseCategory(req.nextUrl.searchParams.get("category"));
       const refresh = req.nextUrl.searchParams.get("refresh") === "true";
       return NextResponse.json(await getCategorizedFeedEdge(cat, refresh));
     }
 
     if (route === "feeds/trending") {
+      const { getCategorizedFeedEdge } = await import("../../../../lib/kimi/feeds");
       const cat = parseCategory(req.nextUrl.searchParams.get("category"));
       const feed = await getCategorizedFeedEdge(cat);
       return NextResponse.json({ category: cat, updatedAt: feed.updatedAt, items: feed.buckets.trending });
     }
 
     if (route === "feeds/latest") {
+      const { getCategorizedFeedEdge } = await import("../../../../lib/kimi/feeds");
       const cat = parseCategory(req.nextUrl.searchParams.get("category"));
       const feed = await getCategorizedFeedEdge(cat);
       return NextResponse.json({ category: cat, updatedAt: feed.updatedAt, items: feed.buckets.latest });
     }
 
     if (route === "search") {
+      const { searchOrganizedMediaEdge } = await import("../../../../lib/kimi/feeds");
       const q = req.nextUrl.searchParams.get("q") || "";
       const catParam = req.nextUrl.searchParams.get("category");
       const cat = catParam === "all" || !catParam ? "all" : parseCategory(catParam);
@@ -143,6 +137,7 @@ export async function GET(
     }
 
     if (route === "sources") {
+      const { findSourcesForTitleEdge } = await import("../../../../lib/kimi/feeds");
       const title = req.nextUrl.searchParams.get("title") || "";
       if (!title.trim()) return NextResponse.json({ error: "Missing title" }, { status: 400 });
       const category = parseCategory(req.nextUrl.searchParams.get("category"));
@@ -169,6 +164,7 @@ export async function GET(
     }
 
     if (route === "anikoto/catalog") {
+      const { fetchAnikotoCatalog } = await import("../../../../lib/kimi/anikoto");
       const section = req.nextUrl.searchParams.get("section") || "latest-updated";
       const page = Math.max(1, Number(req.nextUrl.searchParams.get("page") || "1"));
       const data = await fetchAnikotoCatalog(section, page);
@@ -176,6 +172,7 @@ export async function GET(
     }
 
     if (route === "anikoto/watch") {
+      const { resolveAnikotoWatch, searchAnikotoByTitle } = await import("../../../../lib/kimi/anikoto");
       const slug = req.nextUrl.searchParams.get("slug")?.trim();
       const title = req.nextUrl.searchParams.get("title")?.trim();
       const ep = Math.max(1, Number(req.nextUrl.searchParams.get("ep") || "1"));

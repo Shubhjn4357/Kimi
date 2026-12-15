@@ -1,7 +1,10 @@
-import * as cheerio from "cheerio";
 import { RawScrapedItem } from "./types";
 
 const KAYOANIME_API = "https://kayoanime.com/wp-json/wp/v2/posts";
+
+function stripHtml(html: string): string {
+  return html.replace(/<[^>]+>/g, "").replace(/&amp;/g, "&").replace(/&#8211;/g, "-").trim();
+}
 
 interface WpPost {
   id: number;
@@ -31,20 +34,20 @@ export async function searchKayoanime(query: string, limit = 6): Promise<RawScra
 
     const items: RawScrapedItem[] = [];
     for (const post of posts) {
-      const titleHtml = post.title?.rendered || "";
-      const postTitle = cheerio.load(titleHtml).text().trim();
+      const postTitle = stripHtml(post.title?.rendered || "");
       if (!postTitle) continue;
 
-      const $ = cheerio.load(post.content?.rendered || "");
+      const bodyHtml = post.content?.rendered || "";
       const links: Array<{ label: string; href: string }> = [];
-
-      $("a[href]").each((_, el) => {
-        const href = $(el).attr("href") || "";
-        const text = $(el).text().trim();
-        if (href.startsWith("http") && HOST_PATTERN.test(href)) {
+      const aRegex = /<a[^>]+href="(https?:\/\/[^"]+)"[^>]*>([\s\S]*?)<\/a>/gi;
+      let m: RegExpExecArray | null;
+      while ((m = aRegex.exec(bodyHtml)) !== null) {
+        const href = m[1] || "";
+        const text = stripHtml(m[2] || "");
+        if (HOST_PATTERN.test(href)) {
           links.push({ label: text || "Download", href });
         }
-      });
+      }
 
       if (links.length === 0) {
         items.push({
