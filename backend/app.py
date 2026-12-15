@@ -129,4 +129,14 @@ with gr.Blocks(title="Kimi API Backend") as demo:
 app = gr.mount_gradio_app(fastapi_app, demo, path="/")
 
 if __name__ == "__main__":
-    uvicorn.run(app, host="0.0.0.0", port=int(os.environ.get("PORT", "7860")))
+    import socket
+
+    target_port = int(os.environ.get("PORT", "7860"))
+    # Wait briefly in case a previous Space instance is still releasing port 7860
+    for _ in range(10):
+        with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as s:
+            if s.connect_ex(("127.0.0.1", target_port)) != 0:
+                break
+        time.sleep(1.0)
+
+    uvicorn.run(app, host="0.0.0.0", port=target_port)
