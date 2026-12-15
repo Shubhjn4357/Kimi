@@ -149,24 +149,56 @@ export default function TorrentPlayer() {
         {/* File Selector Sidebar (for multi-episode season packs / batches) */}
         {info && info.files.length > 1 && (
           <aside className="w-full lg:w-80 bg-[#111115] border border-white/10 rounded-2xl p-4 flex flex-col gap-2 max-h-[540px] overflow-y-auto">
-            <h2 className="text-xs font-bold uppercase tracking-wider text-muted-foreground px-1">
-              Files in Torrent ({info.files.length})
-            </h2>
-            {info.files.map((f) => (
+            <div className="flex items-center justify-between gap-2 px-1 pb-1 border-b border-white/5">
+              <h2 className="text-xs font-bold uppercase tracking-wider text-muted-foreground">
+                Season Pack ({info.files.length} files)
+              </h2>
               <button
+                onClick={() => {
+                  info.files.forEach((f, idx) => {
+                    setTimeout(() => {
+                      const a = document.createElement("a");
+                      a.href = getKimiDownloadUrl(magnet, f.index);
+                      a.download = f.name;
+                      document.body.appendChild(a);
+                      a.click();
+                      a.remove();
+                    }, idx * 600);
+                  });
+                }}
+                className="px-2.5 py-1 rounded-lg bg-emerald-500/20 hover:bg-emerald-500/30 text-emerald-300 text-[11px] font-bold inline-flex items-center gap-1 cursor-pointer transition-colors"
+                title="Bulk download all episodes in this season pack"
+              >
+                <Download className="w-3 h-3" /> Bulk DL All
+              </button>
+            </div>
+            {info.files.map((f) => (
+              <div
                 key={f.index}
-                onClick={() => setFileIdx(f.index)}
-                className={`text-left px-3 py-2.5 rounded-xl text-xs transition-colors cursor-pointer ${
+                className={`flex items-center justify-between gap-2 px-3 py-2.5 rounded-xl text-xs transition-colors ${
                   fileIdx === f.index
                     ? "bg-primary/20 text-primary border border-primary/40 font-semibold"
                     : "bg-white/5 hover:bg-white/10 text-white/80"
                 }`}
               >
-                <div className="truncate">{f.name}</div>
-                <div className="text-[11px] text-muted-foreground mt-0.5">
-                  {(f.length / (1024 * 1024)).toFixed(1)} MB
-                </div>
-              </button>
+                <button
+                  onClick={() => setFileIdx(f.index)}
+                  className="text-left min-w-0 flex-1 cursor-pointer"
+                >
+                  <div className="truncate">{f.name}</div>
+                  <div className="text-[11px] text-muted-foreground mt-0.5">
+                    {(f.length / (1024 * 1024)).toFixed(1)} MB
+                  </div>
+                </button>
+                <a
+                  href={getKimiDownloadUrl(magnet, f.index)}
+                  download={f.name}
+                  className="p-1.5 rounded-lg bg-emerald-500/15 hover:bg-emerald-500/30 text-emerald-300 shrink-0"
+                  title={`Download ${f.name}`}
+                >
+                  <Download className="w-3.5 h-3.5" />
+                </a>
+              </div>
             ))}
           </aside>
         )}

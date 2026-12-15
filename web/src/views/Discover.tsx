@@ -1,7 +1,7 @@
 "use client";
 import { useState, useEffect, useMemo } from "react";
 import { Compass, Loader2, Sparkles, Filter, Layers } from "lucide-react";
-import { ANIME_GENRES, fetchAnimeByGenre, Genre } from "../api/mal";
+import { ANIME_GENRES, fetchAnimeByGenre, fetchMalRanking, Genre } from "../api/mal";
 import AnimeCard, { AnimeProp } from "../components/ui/AnimeCard";
 import { AnimeCardSkeleton } from "../components/ui/Skeletons";
 import { useMediaType } from "../context/MediaTypeContext";
@@ -168,7 +168,7 @@ export default function Discover() {
     return () => {
       isMounted = false;
     };
-  }, [selectedAnimeGenre, selectedTmdbGenre, activeMediaType]);
+  }, [selectedAnimeGenre, selectedTmdbGenre, activeMediaType, discoverMode, selectedBrowse]);
 
   const handleLoadMore = async () => {
     if (loadingMore || !hasMore) return;

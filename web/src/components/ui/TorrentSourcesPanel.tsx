@@ -93,6 +93,11 @@ export default function TorrentSourcesPanel({
                   <span className="px-1.5 py-0.5 rounded bg-white/5 text-white/70 uppercase">
                     {src.parsed.audioType}
                   </span>
+                  {src.parsed.isBatch && (
+                    <span className="px-1.5 py-0.5 rounded bg-amber-500/20 text-amber-300 font-semibold">
+                      Season Pack
+                    </span>
+                  )}
                   <span>{src.size}</span>
                   <span className="inline-flex items-center gap-1 text-emerald-400 font-semibold">
                     <Users className="w-3 h-3" /> {src.seeders}
