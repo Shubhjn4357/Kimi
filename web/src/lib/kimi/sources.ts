@@ -79,6 +79,7 @@ export async function scrapeNyaaEdge(options: {
     const rawTitle = $(el).find("title").text().trim();
     if (!rawTitle) return;
     const infoHash = $(el).find("nyaa\\:infoHash, infoHash").text().trim();
+    const link = $(el).find("link").text().trim();
     const size = $(el).find("nyaa\\:size, size").text().trim() || "0 B";
     const pubDate = $(el).find("pubDate").text().trim();
     rssItems.push({
@@ -86,6 +87,7 @@ export async function scrapeNyaaEdge(options: {
       rawTitle,
       category,
       magnet: infoHash ? `magnet:?xt=urn:btih:${infoHash}&dn=${encodeURIComponent(rawTitle)}` : undefined,
+      torrentUrl: link.endsWith(".torrent") ? link : undefined,
       size,
       sizeBytes: parseSizeToBytes(size),
       seeders: parseInt($(el).find("nyaa\\:seeders, seeders").text().trim(), 10) || 0,

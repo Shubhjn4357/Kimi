@@ -1,11 +1,12 @@
 import { CategorizedFeedsResponse, MediaCategory, OrganizedMediaItem, RawScrapedItem, TorrentSource } from "./types";
 import { scrape1337xEdge, scrapeApibayEdge, scrapeExtEdge, scrapeNyaaEdge } from "./sources";
 import { searchKayoanime } from "./kayoanime";
-import { fetchCinemetaCatalog, fetchTorrentioStreams, fetchYtsMovies } from "./torrentio";
-import { buildCategorizedBuckets, deduplicateAndOrganize } from "./organizer";
+import { fetchCinemetaCatalog, fetchTorrentioStreams } from "./torrentio";
+import { buildCategorizedBuckets, deduplicateAndOrganize, mergeSimilarByMetadata } from "./organizer";
 
 const CACHE_TTL_MS = 10 * 60 * 1000;
 const feedCache = new Map<string, { data: CategorizedFeedsResponse; expiresAt: number }>();
+const metaCache = new Map<string, Partial<OrganizedMediaItem>>();
 
 export async function getCategorizedFeedEdge(
   category: MediaCategory,
@@ -25,7 +26,6 @@ export async function getCategorizedFeedEdge(
       scrapeExtEdge({ category: "anime", mode: "trending", limit: 20 })
     );
   } else {
-    // Primary JSON feeds: Cinemeta -> Torrentio + PirateBay (apibay.org)
     const cinemetaTop = await fetchCinemetaCatalog(category);
     const topIds = cinemetaTop.slice(0, 6);
     jobs.push(
@@ -39,7 +39,7 @@ export async function getCategorizedFeedEdge(
         })
       ),
       scrapeApibayEdge({ category, limit: 35 }),
-      ...(category === "movie" ? [fetchYtsMovies(undefined, 20)] : []),
+      ...(category === "movie" ? [fetchYtsMoviesSafe(20)] : []),
       scrape1337xEdge({ category, limit: 12 }),
       scrapeExtEdge({ category, mode: "trending", limit: 20 })
     );
@@ -47,11 +47,17 @@ export async function getCategorizedFeedEdge(
 
   const raw = (await Promise.all(jobs)).flat();
   const organized = deduplicateAndOrganize(raw, category);
-  await enrichPostersEdge(organized.slice(0, 16), category);
+  await enrichPostersEdge(organized.slice(0, 24), category);
+  const merged = mergeSimilarByMetadata(organized);
 
-  const response = buildCategorizedBuckets(organized, category);
+  const response = buildCategorizedBuckets(merged, category);
   feedCache.set(category, { data: response, expiresAt: Date.now() + CACHE_TTL_MS });
   return response;
+}
+
+async function fetchYtsMoviesSafe(limit: number): Promise<RawScrapedItem[]> {
+  const { fetchYtsMovies } = await import("./torrentio");
+  return fetchYtsMovies(undefined, limit);
 }
 
 export async function searchOrganizedMediaEdge(
@@ -69,7 +75,6 @@ export async function searchOrganizedMediaEdge(
       tasks.push(scrapeNyaaEdge({ query: cleanQuery, category: "anime", sort: "seeders", limit: 25 }));
       tasks.push(searchKayoanime(cleanQuery, 6));
     } else {
-      // Search Cinemeta for IMDb ID -> fetch Torrentio streams in JSON, plus PirateBay JSON
       tasks.push(
         fetchCinemetaCatalog(cat, cleanQuery).then(async (metas) => {
           const top = metas.slice(0, 3);
@@ -89,6 +94,7 @@ export async function searchOrganizedMediaEdge(
       );
       tasks.push(scrapeApibayEdge({ query: cleanQuery, category: cat, limit: 25 }));
       if (cat === "movie") {
+        const { fetchYtsMovies } = await import("./torrentio");
         tasks.push(fetchYtsMovies(cleanQuery, 15));
       }
     }
@@ -98,8 +104,8 @@ export async function searchOrganizedMediaEdge(
 
   const raw = (await Promise.all(tasks)).flat();
   const organized = deduplicateAndOrganize(raw, category === "all" ? undefined : category);
-  await enrichPostersEdge(organized.slice(0, 12), category === "all" ? "movie" : category);
-  return organized;
+  await enrichPostersEdge(organized.slice(0, 18), category === "all" ? "movie" : category);
+  return mergeSimilarByMetadata(organized);
 }
 
 export async function findSourcesForTitleEdge(params: {
@@ -143,14 +149,6 @@ export async function findSourcesForTitleEdge(params: {
     ...organized.flatMap((i) => i.sources),
   ];
 
-  if (combined.length === 0 && query !== title) {
-    const fallback = await searchOrganizedMediaEdge(title, category);
-    return fallback
-      .flatMap((i) => i.sources)
-      .sort((a, b) => b.qualityScore - a.qualityScore || b.seeders - a.seeders)
-      .slice(0, 25);
-  }
-
   const filtered = audio
     ? combined.filter((s) =>
         audio === "dub"
@@ -160,6 +158,14 @@ export async function findSourcesForTitleEdge(params: {
     : combined;
 
   const pool = filtered.length > 0 ? filtered : combined;
+  if (pool.length === 0 && query !== title) {
+    const fallback = await searchOrganizedMediaEdge(title, category);
+    return fallback
+      .flatMap((i) => i.sources)
+      .sort((a, b) => b.qualityScore - a.qualityScore || b.seeders - a.seeders)
+      .slice(0, 25);
+  }
+
   return pool.sort((a, b) => b.qualityScore - a.qualityScore || b.seeders - a.seeders).slice(0, 25);
 }
 
@@ -168,20 +174,66 @@ async function enrichPostersEdge(items: OrganizedMediaItem[], fallbackCat: Media
   await Promise.all(
     items.map(async (item) => {
       const cat = item.category || fallbackCat;
+      const cacheKey = `${cat}:${item.title.toLowerCase()}`;
+      const cached = metaCache.get(cacheKey);
+      if (cached) {
+        Object.assign(item, cached);
+        return;
+      }
+
       try {
         if (cat === "anime") {
-          const res = await fetch(`https://api.jikan.moe/v4/anime?q=${encodeURIComponent(item.title)}&limit=1`, {
-            signal: AbortSignal.timeout(3000),
+          // Primary: AniList GraphQL (fast, rich metadata + MAL ID)
+          const gqlRes = await fetch("https://graphql.anilist.co", {
+            method: "POST",
+            signal: AbortSignal.timeout(3500),
+            headers: { "Content-Type": "application/json", Accept: "application/json" },
+            body: JSON.stringify({
+              query: `query ($search: String) {
+                Media(search: $search, type: ANIME) {
+                  id
+                  idMal
+                  title { english romaji }
+                  description(asHtml: false)
+                  averageScore
+                  genres
+                  coverImage { extraLarge large }
+                  bannerImage
+                }
+              }`,
+              variables: { search: item.title },
+            }),
           });
-          if (res.ok) {
-            const json = (await res.json()) as {
-              data?: Array<{ mal_id: number; score?: number; images?: { jpg?: { large_image_url?: string } } }>;
+          if (gqlRes.ok) {
+            const gql = (await gqlRes.json()) as {
+              data?: {
+                Media?: {
+                  id: number;
+                  idMal?: number;
+                  title?: { english?: string; romaji?: string };
+                  description?: string;
+                  averageScore?: number;
+                  genres?: string[];
+                  coverImage?: { extraLarge?: string; large?: string };
+                  bannerImage?: string;
+                };
+              };
             };
-            const m = json.data?.[0];
+            const m = gql.data?.Media;
             if (m) {
-              item.malId = m.mal_id;
-              item.poster = m.images?.jpg?.large_image_url;
-              item.score = m.score;
+              const meta: Partial<OrganizedMediaItem> = {
+                anilistId: m.id,
+                malId: m.idMal,
+                title: m.title?.english || m.title?.romaji || item.title,
+                poster: m.coverImage?.extraLarge || m.coverImage?.large,
+                backdrop: m.bannerImage,
+                score: m.averageScore ? (m.averageScore / 10).toFixed(1) : undefined,
+                synopsis: m.description?.replace(/<[^>]+>/g, "").trim(),
+                genres: m.genres,
+              };
+              metaCache.set(cacheKey, meta);
+              Object.assign(item, meta);
+              return;
             }
           }
         } else {
@@ -194,14 +246,28 @@ async function enrichPostersEdge(items: OrganizedMediaItem[], fallbackCat: Media
             );
             if (res.ok) {
               const json = (await res.json()) as {
-                results?: Array<{ id: number; poster_path?: string; backdrop_path?: string; vote_average?: number }>;
+                results?: Array<{
+                  id: number;
+                  title?: string;
+                  name?: string;
+                  overview?: string;
+                  poster_path?: string;
+                  backdrop_path?: string;
+                  vote_average?: number;
+                }>;
               };
               const m = json.results?.[0];
               if (m) {
-                item.tmdbId = m.id;
-                item.poster = m.poster_path ? `https://image.tmdb.org/t/p/w500${m.poster_path}` : undefined;
-                item.backdrop = m.backdrop_path ? `https://image.tmdb.org/t/p/w1280${m.backdrop_path}` : undefined;
-                item.score = m.vote_average ? Math.round(m.vote_average * 10) / 10 : undefined;
+                const meta: Partial<OrganizedMediaItem> = {
+                  tmdbId: m.id,
+                  title: m.title || m.name || item.title,
+                  poster: m.poster_path ? `https://image.tmdb.org/t/p/w500${m.poster_path}` : undefined,
+                  backdrop: m.backdrop_path ? `https://image.tmdb.org/t/p/w1280${m.backdrop_path}` : undefined,
+                  score: m.vote_average ? Math.round(m.vote_average * 10) / 10 : undefined,
+                  synopsis: m.overview,
+                };
+                metaCache.set(cacheKey, meta);
+                Object.assign(item, meta);
                 matched = true;
               }
             }
@@ -211,9 +277,16 @@ async function enrichPostersEdge(items: OrganizedMediaItem[], fallbackCat: Media
           if (!matched) {
             const cm = (await fetchCinemetaCatalog(cat, item.title))[0];
             if (cm) {
-              item.poster = cm.poster;
-              item.backdrop = cm.background;
-              item.score = cm.imdbRating;
+              const meta: Partial<OrganizedMediaItem> = {
+                imdbId: cm.id,
+                title: cm.name || item.title,
+                poster: cm.poster,
+                backdrop: cm.background,
+                score: cm.imdbRating,
+                genres: cm.genres,
+              };
+              metaCache.set(cacheKey, meta);
+              Object.assign(item, meta);
             }
           }
         }

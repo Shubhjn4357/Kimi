@@ -1,7 +1,7 @@
 "use client";
 import { useEffect, useState } from "react";
 import { Link } from "react-router";
-import { Download, Loader2, Magnet, Play, RefreshCw, Users } from "lucide-react";
+import { Download, FileDown, Loader2, Magnet, Play, RefreshCw, Users } from "lucide-react";
 import { fetchKimiSources, getKimiDownloadUrl, KimiCategory, KimiTorrentSource } from "../../api/kimi";
 
 interface TorrentSourcesPanelProps {
@@ -105,8 +105,8 @@ export default function TorrentSourcesPanel({
                 </div>
               </div>
 
-              {(src.magnet || src.downloadUrl) && (
-                <div className="flex items-center gap-2 shrink-0">
+              {(src.magnet || src.downloadUrl || src.torrentUrl) && (
+                <div className="flex items-center gap-2 shrink-0 flex-wrap">
                   {src.magnet && (
                     <Link
                       to={`/watch/torrent?title=${encodeURIComponent(title)}&magnet=${encodeURIComponent(src.magnet)}`}
@@ -115,24 +115,39 @@ export default function TorrentSourcesPanel({
                       <Play className="w-3.5 h-3.5 fill-current" /> Stream
                     </Link>
                   )}
-                  <a
-                    href={src.downloadUrl || getKimiDownloadUrl(src.magnet!)}
-                    target={src.downloadUrl ? "_blank" : undefined}
-                    rel={src.downloadUrl ? "noopener noreferrer" : undefined}
-                    download={src.downloadUrl ? undefined : true}
-                    className="px-2.5 py-1.5 rounded-lg bg-emerald-500/20 hover:bg-emerald-500/30 text-emerald-300 text-xs font-bold inline-flex items-center gap-1 transition-colors"
-                    title="Download"
-                  >
-                    <Download className="w-3.5 h-3.5" />
-                    <span className="hidden sm:inline">{src.downloadUrl ? "DDL" : "Download"}</span>
-                  </a>
+                  {(src.downloadUrl || src.magnet) && (
+                    <a
+                      href={src.downloadUrl || getKimiDownloadUrl(src.magnet!)}
+                      target={src.downloadUrl ? "_blank" : undefined}
+                      rel={src.downloadUrl ? "noopener noreferrer" : undefined}
+                      download={src.downloadUrl ? undefined : true}
+                      className="px-2.5 py-1.5 rounded-lg bg-emerald-500/20 hover:bg-emerald-500/30 text-emerald-300 text-xs font-bold inline-flex items-center gap-1 transition-colors"
+                      title="Download"
+                    >
+                      <Download className="w-3.5 h-3.5" />
+                      <span className="hidden sm:inline">{src.downloadUrl ? "DDL" : "Download"}</span>
+                    </a>
+                  )}
+                  {src.torrentUrl && (
+                    <a
+                      href={src.torrentUrl}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="px-2.5 py-1.5 rounded-lg bg-sky-500/20 hover:bg-sky-500/30 text-sky-300 text-xs font-bold inline-flex items-center gap-1 transition-colors"
+                      title="Download .torrent file"
+                    >
+                      <FileDown className="w-3.5 h-3.5" />
+                      <span className="hidden sm:inline">.torrent</span>
+                    </a>
+                  )}
                   {src.magnet && (
                     <a
                       href={src.magnet}
-                      className="p-1.5 rounded-lg bg-white/10 hover:bg-white/15 text-white/80 hover:text-white transition-colors"
-                      title="Open magnet externally"
+                      className="px-2.5 py-1.5 rounded-lg bg-white/10 hover:bg-white/15 text-white/80 hover:text-white text-xs font-semibold inline-flex items-center gap-1 transition-colors"
+                      title="Open magnet URI"
                     >
                       <Magnet className="w-3.5 h-3.5" />
+                      <span className="hidden sm:inline">Magnet</span>
                     </a>
                   )}
                 </div>

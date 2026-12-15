@@ -64,9 +64,13 @@ export interface KimiOrganizedItem {
   year?: number;
   tmdbId?: number;
   malId?: number;
+  anilistId?: number;
+  imdbId?: string;
   poster?: string;
   backdrop?: string;
   score?: number | string;
+  synopsis?: string;
+  genres?: string[];
   bestQuality: string;
   totalSeeders: number;
   sourceCount: number;
@@ -217,8 +221,7 @@ export async function deleteExternalApp(id: string): Promise<void> {
 }
 
 export function mapKimiItemToCardProp(item: KimiOrganizedItem): AnimeProp {
-  const topSource = item.sources[0];
-  let linkOverride: string | undefined;
+  let linkOverride: string;
 
   if (item.category === "movie" && item.tmdbId) {
     linkOverride = `/movie/${item.tmdbId}`;
@@ -226,8 +229,15 @@ export function mapKimiItemToCardProp(item: KimiOrganizedItem): AnimeProp {
     linkOverride = `/tv/${item.tmdbId}`;
   } else if (item.category === "anime" && item.malId) {
     linkOverride = `/anime/${item.malId}`;
-  } else if (topSource?.magnet) {
-    linkOverride = `/watch/torrent?title=${encodeURIComponent(item.title)}&magnet=${encodeURIComponent(topSource.magnet)}`;
+  } else {
+    const qs = new URLSearchParams({
+      title: item.title,
+      category: item.category,
+    });
+    if (item.poster) qs.set("poster", item.poster);
+    if (item.score) qs.set("score", String(item.score));
+    if (item.synopsis) qs.set("synopsis", item.synopsis.slice(0, 400));
+    linkOverride = `/title?${qs.toString()}`;
   }
 
   return {
@@ -239,6 +249,6 @@ export function mapKimiItemToCardProp(item: KimiOrganizedItem): AnimeProp {
     type: item.bestQuality !== "Unknown" ? item.bestQuality : item.category.toUpperCase(),
     mediaType: item.category,
     linkOverride,
-    genres: [`${item.sourceCount} source${item.sourceCount === 1 ? "" : "s"}`],
+    genres: item.genres?.length ? item.genres : [`${item.sourceCount} source${item.sourceCount === 1 ? "" : "s"}`],
   };
 }

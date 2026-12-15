@@ -116,6 +116,48 @@ export function deduplicateAndOrganize(
     .sort((a, b) => b.totalSeeders - a.totalSeeders);
 }
 
+/**
+ * Merges items that resolved to the same external provider ID (tmdbId, malId, or imdbId).
+ */
+export function mergeSimilarByMetadata(items: OrganizedMediaItem[]): OrganizedMediaItem[] {
+  const byProvider = new Map<string, OrganizedMediaItem>();
+  const result: OrganizedMediaItem[] = [];
+
+  for (const item of items) {
+    const providerKey = item.tmdbId
+      ? `${item.category}:tmdb:${item.tmdbId}`
+      : item.malId
+      ? `${item.category}:mal:${item.malId}`
+      : item.imdbId
+      ? `${item.category}:imdb:${item.imdbId}`
+      : null;
+
+    if (!providerKey) {
+      result.push(item);
+      continue;
+    }
+
+    const existing = byProvider.get(providerKey);
+    if (!existing) {
+      byProvider.set(providerKey, item);
+      result.push(item);
+    } else {
+      const seenIds = new Set(existing.sources.map((s) => s.id));
+      for (const s of item.sources) {
+        if (!seenIds.has(s.id)) existing.sources.push(s);
+      }
+      existing.sourceCount = existing.sources.length;
+      existing.totalSeeders += item.totalSeeders;
+      for (const site of item.sites) {
+        if (!existing.sites.includes(site)) existing.sites.push(site);
+      }
+      existing.sources.sort((a, b) => b.qualityScore - a.qualityScore || b.seeders - a.seeders);
+    }
+  }
+
+  return result;
+}
+
 export function buildCategorizedBuckets(
   items: OrganizedMediaItem[],
   category: MediaCategory

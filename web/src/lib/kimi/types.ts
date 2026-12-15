@@ -59,9 +59,13 @@ export interface OrganizedMediaItem {
   year?: number;
   tmdbId?: number;
   malId?: number;
+  anilistId?: number;
+  imdbId?: string;
   poster?: string;
   backdrop?: string;
   score?: number | string;
+  synopsis?: string;
+  genres?: string[];
   bestQuality: string;
   totalSeeders: number;
   sourceCount: number;
