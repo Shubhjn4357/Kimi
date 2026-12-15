@@ -12,6 +12,19 @@ function checkEdgeAuth(req: NextRequest): NextResponse | null {
   const secret = (process.env.KIMI_API_KEY || process.env.KIMI_API_SECRET || "").trim();
   if (!secret) return null;
 
+  // Allow first-party same-origin requests from the Kimi web app itself
+  const secFetchSite = req.headers.get("sec-fetch-site");
+  const origin = req.headers.get("origin");
+  const referer = req.headers.get("referer");
+  const expectedOrigin = req.nextUrl.origin;
+  if (
+    secFetchSite === "same-origin" ||
+    origin === expectedOrigin ||
+    (referer && referer.startsWith(expectedOrigin))
+  ) {
+    return null;
+  }
+
   const key =
     req.headers.get("x-kimi-key")?.trim() ||
     req.headers.get("authorization")?.replace(/^Bearer\s+/i, "").trim() ||
