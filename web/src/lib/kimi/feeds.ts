@@ -1,6 +1,7 @@
 import { CategorizedFeedsResponse, MediaCategory, OrganizedMediaItem, RawScrapedItem, TorrentSource } from "./types";
 import { scrape1337xEdge, scrapeApibayEdge, scrapeExtEdge, scrapeNyaaEdge } from "./sources";
-import { fetchCinemetaCatalog, fetchTorrentioStreams } from "./torrentio";
+import { searchKayoanime } from "./kayoanime";
+import { fetchCinemetaCatalog, fetchTorrentioStreams, fetchYtsMovies } from "./torrentio";
 import { buildCategorizedBuckets, deduplicateAndOrganize } from "./organizer";
 
 const CACHE_TTL_MS = 10 * 60 * 1000;
@@ -38,6 +39,7 @@ export async function getCategorizedFeedEdge(
         })
       ),
       scrapeApibayEdge({ category, limit: 35 }),
+      ...(category === "movie" ? [fetchYtsMovies(undefined, 20)] : []),
       scrape1337xEdge({ category, limit: 12 }),
       scrapeExtEdge({ category, mode: "trending", limit: 20 })
     );
@@ -65,6 +67,7 @@ export async function searchOrganizedMediaEdge(
   for (const cat of categories) {
     if (cat === "anime") {
       tasks.push(scrapeNyaaEdge({ query: cleanQuery, category: "anime", sort: "seeders", limit: 25 }));
+      tasks.push(searchKayoanime(cleanQuery, 6));
     } else {
       // Search Cinemeta for IMDb ID -> fetch Torrentio streams in JSON, plus PirateBay JSON
       tasks.push(
@@ -85,6 +88,9 @@ export async function searchOrganizedMediaEdge(
         })
       );
       tasks.push(scrapeApibayEdge({ query: cleanQuery, category: cat, limit: 25 }));
+      if (cat === "movie") {
+        tasks.push(fetchYtsMovies(cleanQuery, 15));
+      }
     }
     tasks.push(scrape1337xEdge({ query: cleanQuery, category: cat, limit: 10 }));
     tasks.push(scrapeExtEdge({ query: cleanQuery, category: cat, mode: "search", limit: 20 }));
@@ -101,8 +107,9 @@ export async function findSourcesForTitleEdge(params: {
   category: MediaCategory;
   season?: number;
   episode?: number;
+  audio?: "sub" | "dub";
 }): Promise<TorrentSource[]> {
-  const { title, category, season, episode } = params;
+  const { title, category, season, episode, audio } = params;
 
   const extraTorrentio: Promise<RawScrapedItem[]> =
     category === "movie" || category === "tv"
@@ -117,7 +124,7 @@ export async function findSourcesForTitleEdge(params: {
             titleHint: best.name,
           });
         })
-      : Promise.resolve([]);
+      : searchKayoanime(title, 6);
 
   let query = title;
   if (category === "tv" && season !== undefined && episode !== undefined) {
@@ -144,7 +151,16 @@ export async function findSourcesForTitleEdge(params: {
       .slice(0, 25);
   }
 
-  return combined.sort((a, b) => b.qualityScore - a.qualityScore || b.seeders - a.seeders).slice(0, 25);
+  const filtered = audio
+    ? combined.filter((s) =>
+        audio === "dub"
+          ? s.parsed.audioType === "dub" || s.parsed.audioType === "dual"
+          : s.parsed.audioType === "sub" || s.parsed.audioType === "dual"
+      )
+    : combined;
+
+  const pool = filtered.length > 0 ? filtered : combined;
+  return pool.sort((a, b) => b.qualityScore - a.qualityScore || b.seeders - a.seeders).slice(0, 25);
 }
 
 async function enrichPostersEdge(items: OrganizedMediaItem[], fallbackCat: MediaCategory): Promise<void> {

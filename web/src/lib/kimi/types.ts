@@ -1,5 +1,5 @@
 export type MediaCategory = "anime" | "movie" | "tv";
-export type SourceSite = "nyaa" | "ext" | "1337x" | "piratebay";
+export type SourceSite = "nyaa" | "ext" | "1337x" | "piratebay" | "kayoanime";
 export type AudioType = "sub" | "dub" | "dual" | "raw";
 
 export interface RawScrapedItem {
@@ -8,6 +8,7 @@ export interface RawScrapedItem {
   category: MediaCategory;
   subCategory?: string;
   magnet?: string;
+  downloadUrl?: string;
   torrentUrl?: string;
   pageUrl?: string;
   size: string;
@@ -38,6 +39,7 @@ export interface TorrentSource {
   rawTitle: string;
   parsed: ParsedRelease;
   magnet?: string;
+  downloadUrl?: string;
   torrentUrl?: string;
   pageUrl?: string;
   infoHash?: string;

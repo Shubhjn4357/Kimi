@@ -100,30 +100,36 @@ export default function TorrentSourcesPanel({
                 </div>
               </div>
 
-              {src.magnet && (
+              {(src.magnet || src.downloadUrl) && (
                 <div className="flex items-center gap-2 shrink-0">
-                  <Link
-                    to={`/watch/torrent?title=${encodeURIComponent(title)}&magnet=${encodeURIComponent(src.magnet)}`}
-                    className="px-3 py-1.5 rounded-lg bg-primary hover:bg-primary/90 text-white text-xs font-bold inline-flex items-center gap-1.5 transition-colors"
-                  >
-                    <Play className="w-3.5 h-3.5 fill-current" /> Stream
-                  </Link>
+                  {src.magnet && (
+                    <Link
+                      to={`/watch/torrent?title=${encodeURIComponent(title)}&magnet=${encodeURIComponent(src.magnet)}`}
+                      className="px-3 py-1.5 rounded-lg bg-primary hover:bg-primary/90 text-white text-xs font-bold inline-flex items-center gap-1.5 transition-colors"
+                    >
+                      <Play className="w-3.5 h-3.5 fill-current" /> Stream
+                    </Link>
+                  )}
                   <a
-                    href={getKimiDownloadUrl(src.magnet)}
-                    download
+                    href={src.downloadUrl || getKimiDownloadUrl(src.magnet!)}
+                    target={src.downloadUrl ? "_blank" : undefined}
+                    rel={src.downloadUrl ? "noopener noreferrer" : undefined}
+                    download={src.downloadUrl ? undefined : true}
                     className="px-2.5 py-1.5 rounded-lg bg-emerald-500/20 hover:bg-emerald-500/30 text-emerald-300 text-xs font-bold inline-flex items-center gap-1 transition-colors"
-                    title="Download video from stream"
+                    title="Download"
                   >
                     <Download className="w-3.5 h-3.5" />
-                    <span className="hidden sm:inline">Download</span>
+                    <span className="hidden sm:inline">{src.downloadUrl ? "DDL" : "Download"}</span>
                   </a>
-                  <a
-                    href={src.magnet}
-                    className="p-1.5 rounded-lg bg-white/10 hover:bg-white/15 text-white/80 hover:text-white transition-colors"
-                    title="Open magnet externally"
-                  >
-                    <Magnet className="w-3.5 h-3.5" />
-                  </a>
+                  {src.magnet && (
+                    <a
+                      href={src.magnet}
+                      className="p-1.5 rounded-lg bg-white/10 hover:bg-white/15 text-white/80 hover:text-white transition-colors"
+                      title="Open magnet externally"
+                    >
+                      <Magnet className="w-3.5 h-3.5" />
+                    </a>
+                  )}
                 </div>
               )}
             </div>

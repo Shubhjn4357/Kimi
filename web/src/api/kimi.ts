@@ -40,10 +40,11 @@ export interface KimiParsedRelease {
 
 export interface KimiTorrentSource {
   id: string;
-  site: "nyaa" | "ext" | "1337x" | "piratebay";
+  site: "nyaa" | "ext" | "1337x" | "piratebay" | "kayoanime";
   rawTitle: string;
   parsed: KimiParsedRelease;
   magnet?: string;
+  downloadUrl?: string;
   torrentUrl?: string;
   pageUrl?: string;
   infoHash?: string;
@@ -69,7 +70,7 @@ export interface KimiOrganizedItem {
   bestQuality: string;
   totalSeeders: number;
   sourceCount: number;
-  sites: ("nyaa" | "ext" | "1337x" | "piratebay")[];
+  sites: ("nyaa" | "ext" | "1337x" | "piratebay" | "kayoanime")[];
   sources: KimiTorrentSource[];
   latestAt: string;
 }
@@ -142,11 +143,13 @@ export async function fetchKimiSources(params: {
   category: KimiCategory;
   season?: number;
   episode?: number;
+  audio?: "sub" | "dub";
 }): Promise<KimiTorrentSource[]> {
   try {
     const qs = new URLSearchParams({ title: params.title, category: params.category });
     if (params.season !== undefined) qs.set("season", String(params.season));
     if (params.episode !== undefined) qs.set("episode", String(params.episode));
+    if (params.audio) qs.set("audio", params.audio);
     const res = await fetch(buildKimiUrl(`/api/kimi/sources?${qs.toString()}`), {
       headers: kimiHeaders(),
     });

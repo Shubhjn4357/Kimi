@@ -48,6 +48,7 @@ export function deduplicateAndOrganize(
       existing.seeders = Math.max(existing.seeders, raw.seeders);
       existing.leechers = Math.max(existing.leechers, raw.leechers);
       existing.magnet = existing.magnet || raw.magnet;
+      existing.downloadUrl = existing.downloadUrl || raw.downloadUrl;
       existing.torrentUrl = existing.torrentUrl || raw.torrentUrl;
       existing.qualityScore = Math.max(existing.qualityScore, qualityScore);
       continue;
@@ -59,6 +60,7 @@ export function deduplicateAndOrganize(
       rawTitle: raw.rawTitle,
       parsed,
       magnet: raw.magnet,
+      downloadUrl: raw.downloadUrl,
       torrentUrl: raw.torrentUrl,
       pageUrl: raw.pageUrl,
       infoHash,

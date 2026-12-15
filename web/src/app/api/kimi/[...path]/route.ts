@@ -128,7 +128,9 @@ export async function GET(
     const episode = req.nextUrl.searchParams.get("episode")
       ? Number(req.nextUrl.searchParams.get("episode"))
       : undefined;
-    const sources = await findSourcesForTitleEdge({ title, category, season, episode });
+    const audioParam = req.nextUrl.searchParams.get("audio");
+    const audio = audioParam === "sub" || audioParam === "dub" ? audioParam : undefined;
+    const sources = await findSourcesForTitleEdge({ title, category, season, episode, audio });
     return NextResponse.json({ title, category, season, episode, count: sources.length, sources });
   }
 

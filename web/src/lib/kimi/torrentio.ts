@@ -3,6 +3,7 @@ import { parseSizeToBytes } from "./releaseParser";
 
 const CINEMETA_BASE = "https://v3-cinemeta.strem.io";
 const TORRENTIO_BASE = "https://torrentio.strem.fun";
+const YTS_ENDPOINTS = ["https://movies-api.accel.li/api/v2", "https://yts.am/api/v2"];
 
 const TRACKERS = [
   "udp://tracker.opentrackr.org:1337/announce",
@@ -111,4 +112,70 @@ export async function fetchTorrentioStreams(params: {
   } catch {
     return [];
   }
+}
+
+/**
+ * Queries YTS JSON API (movies-api.accel.li / yts.am) for Hollywood & Bollywood movie torrents.
+ */
+export async function fetchYtsMovies(query?: string, limit = 20): Promise<RawScrapedItem[]> {
+  const qs = new URLSearchParams({
+    limit: String(limit),
+    sort_by: query?.trim() ? "seeds" : "download_count",
+  });
+  if (query?.trim()) qs.set("query_term", query.trim());
+
+  const tr = TRACKERS.map((t) => `&tr=${encodeURIComponent(t)}`).join("");
+  for (const base of YTS_ENDPOINTS) {
+    try {
+      const res = await fetch(`${base}/list_movies.json?${qs.toString()}`, {
+        signal: AbortSignal.timeout(5000),
+      });
+      if (!res.ok) continue;
+      const json = (await res.json()) as {
+        data?: {
+          movies?: Array<{
+            title: string;
+            year: number;
+            torrents?: Array<{
+              hash: string;
+              quality: string;
+              type?: string;
+              seeds: number;
+              peers: number;
+              size: string;
+              size_bytes: number;
+              date_uploaded_unix?: number;
+            }>;
+          }>;
+        };
+      };
+      const movies = json.data?.movies || [];
+      if (movies.length === 0) continue;
+
+      const items: RawScrapedItem[] = [];
+      for (const m of movies) {
+        for (const t of m.torrents || []) {
+          if (!t.hash) continue;
+          const rawTitle = `${m.title} (${m.year}) [${t.quality}] [${t.type || "WEB"}] [YTS]`;
+          items.push({
+            site: "ext",
+            rawTitle,
+            category: "movie",
+            magnet: `magnet:?xt=urn:btih:${t.hash}&dn=${encodeURIComponent(rawTitle)}${tr}`,
+            size: t.size || "Unknown",
+            sizeBytes: t.size_bytes || 0,
+            seeders: t.seeds || 0,
+            leechers: t.peers || 0,
+            publishedAt: t.date_uploaded_unix
+              ? new Date(t.date_uploaded_unix * 1000).toISOString()
+              : new Date().toISOString(),
+          });
+        }
+      }
+      return items;
+    } catch {
+      // Try next YTS endpoint
+    }
+  }
+  return [];
 }
