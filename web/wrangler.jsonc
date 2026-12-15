@@ -7,5 +7,12 @@
   "assets": {
     "directory": ".open-next/assets",
     "binding": "ASSETS"
-  }
+  },
+  "d1_databases": [
+    {
+      "binding": "DB",
+      "database_name": "kimi-db",
+      "database_id": "aaa872ca-ef6a-4d3e-b0a1-7d898ba0da9d"
+    }
+  ]
 }
