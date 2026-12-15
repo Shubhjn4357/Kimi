@@ -40,7 +40,7 @@ export interface KimiParsedRelease {
 
 export interface KimiTorrentSource {
   id: string;
-  site: "nyaa" | "ext";
+  site: "nyaa" | "ext" | "1337x" | "piratebay";
   rawTitle: string;
   parsed: KimiParsedRelease;
   magnet?: string;
@@ -69,7 +69,7 @@ export interface KimiOrganizedItem {
   bestQuality: string;
   totalSeeders: number;
   sourceCount: number;
-  sites: ("nyaa" | "ext")[];
+  sites: ("nyaa" | "ext" | "1337x" | "piratebay")[];
   sources: KimiTorrentSource[];
   latestAt: string;
 }

@@ -69,7 +69,7 @@ export async function scrapeApibay(options: {
           : new Date().toISOString();
 
         return {
-          site: "ext",
+          site: "piratebay",
           rawTitle: item.name,
           category: options.category,
           magnet: buildMagnet(item.info_hash, item.name),

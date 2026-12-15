@@ -1,6 +1,6 @@
 import * as cheerio from "cheerio";
 import { MediaCategory, RawScrapedItem } from "../../types.js";
-import { fetchHtmlWithObscura } from "../obscura.js";
+import { fetchHtmlWithObscura, scrapeBatchWithObscura } from "../obscura.js";
 import { parseSizeToBytes } from "../releaseParser.js";
 
 const EXT_BASE = "https://ext.to";
@@ -19,27 +19,74 @@ export interface ExtQueryOptions {
 }
 
 /**
- * Scrapes ext.to using Obscura for movies, TV series, and anime torrents.
+ * Scrapes ext.to (supporting direct torrent rows AND nested series/movie > /torrents/ > detail link trees).
  */
 export async function scrapeExt(options: ExtQueryOptions = {}): Promise<RawScrapedItem[]> {
   const category = options.category ?? "movie";
   const mode = options.mode ?? (options.query ? "search" : "trending");
-  const limit = options.limit ?? 35;
+  const limit = options.limit ?? 30;
   const cfg = EXT_CATEGORY_PATHS[category];
 
   let url = `${EXT_BASE}${cfg.trending}`;
   if (mode === "latest") {
     url = `${EXT_BASE}${cfg.latest}`;
   } else if (mode === "search" && options.query?.trim()) {
-    const params = new URLSearchParams({
-      q: options.query.trim(),
-      cat: cfg.searchCat,
-    });
-    url = `${EXT_BASE}/browse/?${params.toString()}`;
+    const params = new URLSearchParams({ q: options.query.trim() });
+    url = `${EXT_BASE}/search/?${params.toString()}`;
   }
 
   const { html } = await fetchHtmlWithObscura(url, { stealth: true, timeoutMs: 8000 });
-  return parseExtHtml(html, category).slice(0, limit);
+  const directItems = parseExtHtml(html, category);
+  if (directItems.some((i) => i.magnet)) {
+    return directItems.slice(0, limit);
+  }
+
+  // Follow nested ext.to tree: search/browse -> show/movie page (/...-s11421/) -> /torrents/ -> detail magnets
+  const nestedShowUrls = extractExtNestedShowUrls(html).slice(0, 3);
+  if (nestedShowUrls.length === 0) {
+    return directItems.slice(0, limit);
+  }
+
+  const showHtmls = await scrapeBatchWithObscura(
+    nestedShowUrls.map((u) => (u.endsWith("/torrents/") ? u : `${u.replace(/\/$/, "")}/torrents/`)),
+    3
+  );
+  const nestedItems = showHtmls.flatMap((h) => parseExtHtml(h, category));
+
+  // If torrent rows link to detail pages without inline magnets, fetch top 6 detail pages
+  const missingMagnets = nestedItems.filter((i) => !i.magnet && i.pageUrl).slice(0, 6);
+  if (missingMagnets.length > 0) {
+    const details = await scrapeBatchWithObscura(
+      missingMagnets.map((i) => i.pageUrl!),
+      3
+    );
+    missingMagnets.forEach((item, idx) => {
+      const detailHtml = details[idx];
+      if (!detailHtml) return;
+      const $ = cheerio.load(detailHtml);
+      const mag = $('a[href^="magnet:"]').first().attr("href");
+      if (mag) item.magnet = mag;
+    });
+  }
+
+  return [...directItems, ...nestedItems].filter((i) => i.magnet || i.torrentUrl).slice(0, limit);
+}
+
+/**
+ * Extracts nested show/movie hub URLs (e.g. /jack-reacher-s11421/) from ext.to HTML.
+ */
+export function extractExtNestedShowUrls(html: string): string[] {
+  if (!html) return [];
+  const $ = cheerio.load(html);
+  const urls = new Set<string>();
+  $('a[href*="-s"], a[href*="/torrents/"]').each((_, el) => {
+    const href = $(el).attr("href");
+    if (!href) return;
+    if (/^\/[a-z0-9-]+-(?:s|m)\d+\/?/i.test(href) || href.includes("/torrents/")) {
+      urls.add(href.startsWith("http") ? href : `${EXT_BASE}${href}`);
+    }
+  });
+  return Array.from(urls);
 }
 
 /**
@@ -85,7 +132,6 @@ export function parseExtHtml(html: string, defaultCategory: MediaCategory = "mov
       }
     });
 
-    // Fallback numeric columns for seeders/leechers if classes are absent
     if (seeders === 0 && cells.length >= 5) {
       const numericCells = cells
         .toArray()

@@ -10,6 +10,7 @@ import { EpisodeListSkeleton, Skeleton } from "../components/ui/Skeletons";
 import { useContinueWatching } from "../context/ContinueWatchingContext";
 import { useWatchlist } from "../context/WatchlistContext";
 import { getFormattedAnimeTitles } from "../utils/title";
+import PlayerDownloadButton from "../components/ui/PlayerDownloadButton";
 
 export default function VideoPlayer() {
   const { animeId, epId } = useParams();
@@ -448,6 +449,7 @@ export default function VideoPlayer() {
 
           {/* Quick Nav Prev/Next Buttons */}
           <div className="flex items-center gap-2 shrink-0">
+            {data?.title && <PlayerDownloadButton title={getFormattedAnimeTitles(data).title} category="anime" episode={currentEpNum} />}
             <button
               disabled={!prevEp}
               onClick={() => prevEp && navigate(`/watch/${animeId}/${prevEp.number}`, { state: { streamType } })}

@@ -7,6 +7,7 @@ import { Skeleton } from "../components/ui/Skeletons";
 import { useWatchlist } from "../context/WatchlistContext";
 import { useContinueWatching } from "../context/ContinueWatchingContext";
 import { ServerSelector, ServerId, getMovieEmbedUrl } from "../components/ui/ServerSelector";
+import PlayerDownloadButton from "../components/ui/PlayerDownloadButton";
 import { cn } from "../utils/cn";
 
 export default function MoviePlayer() {
@@ -250,6 +251,7 @@ export default function MoviePlayer() {
         </div>
 
         <div className="flex items-center gap-2 shrink-0">
+          {movie?.title && <PlayerDownloadButton title={movie.title} category="movie" />}
           <button
             onClick={() => navigate(`/movie/${id}`)}
             className="hidden sm:flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-semibold bg-secondary hover:bg-secondary/80 transition-all border border-border/50 cursor-pointer"

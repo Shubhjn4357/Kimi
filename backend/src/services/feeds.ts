@@ -2,6 +2,7 @@ import { CategorizedFeedsResponse, MediaCategory, OrganizedMediaItem, RawScraped
 import { scrapeNyaa } from "../scraper/sources/nyaa.js";
 import { scrapeExt } from "../scraper/sources/ext.js";
 import { scrapeApibay } from "../scraper/sources/apibay.js";
+import { scrape1337x } from "../scraper/sources/1337x.js";
 import { buildCategorizedBuckets, deduplicateAndOrganize } from "./organizer.js";
 
 const CACHE_TTL_MS = 15 * 60 * 1000; // 15 minutes
@@ -30,13 +31,15 @@ export async function getCategorizedFeed(category: MediaCategory, forceRefresh =
     jobs.push(
       scrapeNyaa({ category: "anime", sort: "seeders", limit: 35 }).catch(() => []),
       scrapeNyaa({ category: "anime", sort: "id", limit: 30 }).catch(() => []),
+      scrape1337x({ category: "anime", limit: 15 }).catch(() => []),
       scrapeExt({ category: "anime", mode: "trending", limit: 25 }).catch(() => [])
     );
   } else {
     jobs.push(
       scrapeExt({ category, mode: "trending", limit: 35 }).catch(() => []),
       scrapeExt({ category, mode: "latest", limit: 30 }).catch(() => []),
-      scrapeApibay({ category, mode: "trending", limit: 35 }).catch(() => [])
+      scrapeApibay({ category, mode: "trending", limit: 35 }).catch(() => []),
+      scrape1337x({ category, limit: 15 }).catch(() => [])
     );
   }
 
@@ -71,10 +74,12 @@ export async function searchOrganizedMedia(
     } else {
       tasks.push(scrapeApibay({ query: cleanQuery, category: cat, mode: "search", limit: 25 }).catch(() => []));
     }
+    tasks.push(scrape1337x({ query: cleanQuery, category: cat, limit: 15 }).catch(() => []));
     tasks.push(scrapeExt({ query: cleanQuery, category: cat, mode: "search", limit: 25 }).catch(() => []));
   }
 
   const raw = (await Promise.all(tasks)).flat();
+  console.log(`[kimi-search] q="${cleanQuery}" cat=${category} raw=${raw.length}`);
   const organized = deduplicateAndOrganize(raw, category === "all" ? undefined : category);
   await enrichWithPosters(organized.slice(0, 12), category === "all" ? "movie" : category);
   return organized;

@@ -1,5 +1,5 @@
 export type MediaCategory = "anime" | "movie" | "tv";
-export type SourceSite = "nyaa" | "ext";
+export type SourceSite = "nyaa" | "ext" | "1337x" | "piratebay";
 export type AudioType = "sub" | "dub" | "dual" | "raw";
 
 export interface RawScrapedItem {

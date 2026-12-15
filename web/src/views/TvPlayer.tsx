@@ -14,6 +14,7 @@ import { useWatchlist } from "../context/WatchlistContext";
 import { useContinueWatching } from "../context/ContinueWatchingContext";
 import { cn } from "../utils/cn";
 import { ServerSelector, ServerId, getTvEmbedUrl } from "../components/ui/ServerSelector";
+import PlayerDownloadButton from "../components/ui/PlayerDownloadButton";
 
 export default function TvPlayer() {
   const { id, season, episode } = useParams();
@@ -417,6 +418,7 @@ export default function TvPlayer() {
 
           {/* Quick Nav Prev/Next Buttons */}
           <div className="flex items-center gap-2 shrink-0">
+            {tv?.name && <PlayerDownloadButton title={tv.name} category="tv" season={currentSeason} episode={currentEpisode} />}
             <button
               disabled={!prevEp}
               onClick={() => prevEp && navigate(`/watch/tv/${id}/${currentSeason}/${prevEp.episode_number}`)}
