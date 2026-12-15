@@ -2,6 +2,7 @@ import { CategorizedFeedsResponse, MediaCategory, OrganizedMediaItem, RawScraped
 import { scrape1337xEdge, scrapeApibayEdge, scrapeExtEdge, scrapeNyaaEdge } from "./sources";
 import { searchKayoanime } from "./kayoanime";
 import { fetchKimiDirectSources } from "./kimiDirect";
+import { fetchAnikotoCatalog } from "./anikoto";
 import { fetchCinemetaCatalog, fetchTorrentioStreams } from "./torrentio";
 import { buildCategorizedBuckets, deduplicateAndOrganize, mergeSimilarByMetadata } from "./organizer";
 import {
@@ -36,12 +37,28 @@ export async function getCategorizedFeedEdge(
 
   const jobs: Promise<RawScrapedItem[]>[] = [];
   if (category === "anime") {
-    jobs.push(
+    const [nyaaSeed, nyaaId, x1337, extT, aniUpd, aniPop] = await Promise.all([
       scrapeNyaaEdge({ category: "anime", sort: "seeders", limit: 35 }),
       scrapeNyaaEdge({ category: "anime", sort: "id", limit: 25 }),
       scrape1337xEdge({ category: "anime", limit: 12 }),
-      scrapeExtEdge({ category: "anime", mode: "trending", limit: 20 })
-    );
+      scrapeExtEdge({ category: "anime", mode: "trending", limit: 20 }),
+      fetchAnikotoCatalog("updated", 1).catch(() => ({ items: [] })),
+      fetchAnikotoCatalog("popular", 1).catch(() => ({ items: [] })),
+    ]);
+
+    const anikotoRaw: RawScrapedItem[] = [...aniUpd.items, ...aniPop.items].map((c) => ({
+      site: "kimi",
+      rawTitle: `${c.title} 1080p ${c.dubCount > 0 ? "Dual Audio" : "Eng Sub"}`,
+      category: "anime",
+      pageUrl: `https://anikoto.cz${c.watchPath}`,
+      size: c.subCount ? `${c.subCount} Eps` : "Stream",
+      sizeBytes: 0,
+      seeders: 500,
+      leechers: 0,
+      publishedAt: new Date().toISOString(),
+    }));
+
+    jobs.push(Promise.resolve([...nyaaSeed, ...nyaaId, ...x1337, ...extT, ...anikotoRaw]));
   } else {
     const cinemetaTop = await fetchCinemetaCatalog(category);
     const topIds = cinemetaTop.slice(0, 6);
@@ -71,8 +88,10 @@ export async function getCategorizedFeedEdge(
   const finalItems = matchedOnly.length >= 4 ? matchedOnly : merged;
 
   const response = buildCategorizedBuckets(finalItems, category);
-  feedCache.set(category, { data: response, expiresAt: Date.now() + FEED_TTL_MS });
-  await saveFeedToDb(category, response);
+  if (finalItems.length > 0) {
+    feedCache.set(category, { data: response, expiresAt: Date.now() + FEED_TTL_MS });
+    await saveFeedToDb(category, response);
+  }
   return response;
 }
 
@@ -183,10 +202,12 @@ export async function findSourcesForTitleEdge(params: {
     searchOrganizedMediaEdge(query, category),
   ]);
 
-  const combined = [
-    ...deduplicateAndOrganize([...kimiDirectRaw, ...torrentioRaw], category).flatMap((i) => i.sources),
+  const directSources = deduplicateAndOrganize(kimiDirectRaw, category).flatMap((i) => i.sources);
+  const torrentSources = [
+    ...deduplicateAndOrganize(torrentioRaw, category).flatMap((i) => i.sources),
     ...organized.flatMap((i) => i.sources),
   ];
+  const combined = [...directSources, ...torrentSources];
 
   const filtered = audio
     ? combined.filter((s) =>
@@ -205,7 +226,13 @@ export async function findSourcesForTitleEdge(params: {
       .sort((a, b) => b.qualityScore - a.qualityScore || b.seeders - a.seeders)
       .slice(0, 25);
   } else {
-    finalSources = pool.sort((a, b) => b.qualityScore - a.qualityScore || b.seeders - a.seeders).slice(0, 25);
+    const sortedTorrents = torrentSources
+      .filter((s) => pool.includes(s))
+      .sort((a, b) => b.qualityScore - a.qualityScore || b.seeders - a.seeders);
+    const sortedDirect = directSources
+      .filter((s) => pool.includes(s))
+      .sort((a, b) => b.qualityScore - a.qualityScore);
+    finalSources = [...sortedDirect.slice(0, 6), ...sortedTorrents].slice(0, 25);
   }
 
   if (finalSources.length > 0) {
