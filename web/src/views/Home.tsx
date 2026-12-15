@@ -9,7 +9,13 @@ import { AnimeProp } from "../components/ui/AnimeCard";
 import { HeroBannerSkeleton, CarouselSkeleton } from "../components/ui/Skeletons";
 import { getFormattedAnimeTitles } from "../utils/title";
 import { useMediaType } from "../context/MediaTypeContext";
-import { fetchKimiFeeds, KimiCategorizedFeeds, mapKimiItemToCardProp } from "../api/kimi";
+import {
+  fetchAnikotoCatalog,
+  fetchKimiFeeds,
+  KimiCategorizedFeeds,
+  mapAnikotoCardToProp,
+  mapKimiItemToCardProp,
+} from "../api/kimi";
 import {
   fetchPopularMovies,
   fetchTopRatedMovies,
@@ -56,13 +62,46 @@ export default function Home() {
   const [tvLoading, setTvLoading] = useState(false);
   const [tvError, setTvError] = useState<string | null>(null);
 
-  // kimi Scraped Categorized Feeds (nyaa.si + ext.to)
+  // kimi Scraped Categorized Feeds (nyaa.si + ext.to + torrentio) & Anikoto Home sections
   const [kimiFeeds, setKimiFeeds] = useState<KimiCategorizedFeeds | null>(null);
+  const [kimiLoading, setKimiLoading] = useState(true);
+  const [anikotoSections, setAnikotoSections] = useState<{
+    updated: AnimeProp[];
+    added: AnimeProp[];
+    completed: AnimeProp[];
+  }>({ updated: [], added: [], completed: [] });
+  const [anikotoLoading, setAnikotoLoading] = useState(false);
 
   useEffect(() => {
     let active = true;
+    setKimiLoading(true);
     fetchKimiFeeds(activeMediaType).then((data) => {
-      if (active) setKimiFeeds(data);
+      if (active) {
+        setKimiFeeds(data);
+        setKimiLoading(false);
+      }
+    });
+    return () => {
+      active = false;
+    };
+  }, [activeMediaType]);
+
+  useEffect(() => {
+    if (activeMediaType !== "anime") return;
+    let active = true;
+    setAnikotoLoading(true);
+    Promise.all([
+      fetchAnikotoCatalog("updated", 1),
+      fetchAnikotoCatalog("added", 1),
+      fetchAnikotoCatalog("completed", 1),
+    ]).then(([upd, add, comp]) => {
+      if (!active) return;
+      setAnikotoSections({
+        updated: upd.items.map(mapAnikotoCardToProp),
+        added: add.items.map(mapAnikotoCardToProp),
+        completed: comp.items.map(mapAnikotoCardToProp),
+      });
+      setAnikotoLoading(false);
     });
     return () => {
       active = false;
@@ -209,59 +248,54 @@ export default function Home() {
   }, [animeRankings]);
 
   // Compute Hero Banner depending on active MediaType
-  const heroData: HeroData = useMemo(() => {
+  const heroSlides: HeroData[] = useMemo(() => {
     if (activeMediaType === "movie") {
-      const topMovie = trendingMovies[0] || popularMovies[0];
-      if (topMovie) {
-        return {
-          id: topMovie.id.toString(),
-          title: topMovie.title,
-          subtitle: topMovie.release_date?.substring(0, 4) || "Movie",
-          description: topMovie.overview || "Explore blockbuster movies streaming in high quality.",
-          coverImage: getTmdbImageUrl(topMovie.backdrop_path || topMovie.poster_path, "original"),
+      const pool = (trendingMovies.length > 0 ? trendingMovies : popularMovies).slice(0, 8);
+      if (pool.length > 0) {
+        return pool.map((m) => ({
+          id: m.id.toString(),
+          title: m.title,
+          subtitle: m.release_date?.substring(0, 4) || "Movie",
+          description: m.overview || "Explore blockbuster movies streaming in high quality.",
+          coverImage: getTmdbImageUrl(m.backdrop_path || m.poster_path, "original"),
           genres: ["Movie", "Trending"],
-          rating: topMovie.vote_average ? topMovie.vote_average.toFixed(1) : "N/A",
-          year: topMovie.release_date?.substring(0, 4) || new Date().getFullYear().toString(),
+          rating: m.vote_average ? m.vote_average.toFixed(1) : "N/A",
+          year: m.release_date?.substring(0, 4) || new Date().getFullYear().toString(),
           type: "Movie",
-        };
+        }));
       }
     }
-
     if (activeMediaType === "tv") {
-      const topTV = trendingTv[0] || popularTv[0];
-      if (topTV) {
-        return {
-          id: topTV.id.toString(),
-          title: topTV.name,
-          subtitle: topTV.first_air_date?.substring(0, 4) || "TV Series",
-          description: topTV.overview || "Binge-watch trending TV series and top rated shows.",
-          coverImage: getTmdbImageUrl(topTV.backdrop_path || topTV.poster_path, "original"),
+      const pool = (trendingTv.length > 0 ? trendingTv : popularTv).slice(0, 8);
+      if (pool.length > 0) {
+        return pool.map((t) => ({
+          id: t.id.toString(),
+          title: t.name,
+          subtitle: t.first_air_date?.substring(0, 4) || "TV Series",
+          description: t.overview || "Binge-watch trending TV series and top rated shows.",
+          coverImage: getTmdbImageUrl(t.backdrop_path || t.poster_path, "original"),
           genres: ["TV Series", "Trending"],
-          rating: topTV.vote_average ? topTV.vote_average.toFixed(1) : "N/A",
-          year: topTV.first_air_date?.substring(0, 4) || new Date().getFullYear().toString(),
+          rating: t.vote_average ? t.vote_average.toFixed(1) : "N/A",
+          year: t.first_air_date?.substring(0, 4) || new Date().getFullYear().toString(),
           type: "TV",
-        };
+        }));
       }
     }
-
-    // Default: Anime (API data)
-    const heroItems = animeRankings["airing"] || animeRankings["bypopularity"] || [];
-    if (heroItems.length > 0) {
-      const topAnime = heroItems[0];
-      return {
-        id: topAnime.id.toString(),
-        title: topAnime.title,
-        subtitle: topAnime.subtitle,
+    const animeHeroes = (animeRankings["airing"] || animeRankings["bypopularity"] || []).slice(0, 8);
+    if (animeHeroes.length > 0) {
+      return animeHeroes.map((a) => ({
+        id: a.id.toString(),
+        title: a.title,
+        subtitle: a.subtitle,
         description: "Explore top-rated seasonal anime series, trending releases and timeless classics streaming right now.",
-        coverImage: topAnime.image || "https://images.unsplash.com/photo-1578632767115-351597cf2477?w=1600&h=900&fit=crop",
-        genres: topAnime.genres || ["Trending", "Popular"],
-        rating: String(topAnime.score || "N/A"),
+        coverImage: a.image || "https://images.unsplash.com/photo-1578632767115-351597cf2477?w=1600&h=900&fit=crop",
+        genres: a.genres || ["Trending", "Popular"],
+        rating: String(a.score || "N/A"),
         year: new Date().getFullYear().toString(),
-        type: topAnime.type || "ANIME",
-      };
+        type: a.type || "ANIME",
+      }));
     }
-
-    return {
+    return [{
       id: "1",
       title: "Discover Anime",
       description: "Loading streaming highlights...",
@@ -270,7 +304,7 @@ export default function Home() {
       rating: "N/A",
       year: new Date().getFullYear().toString(),
       type: "ANIME",
-    };
+    }];
   }, [activeMediaType, animeRankings, trendingMovies, popularMovies, trendingTv, popularTv]);
 
   if (
@@ -292,7 +326,7 @@ export default function Home() {
   return (
     <div className="flex flex-col gap-8 pb-16 min-h-screen bg-[#09090b]">
       {/* Single Cinematic Hero Banner */}
-      <HeroBanner anime={heroData} />
+      <HeroBanner items={heroSlides} />
 
       {/* Content Sections directly below single hero */}
       <div className="flex flex-col gap-8 z-10 relative">
@@ -302,12 +336,17 @@ export default function Home() {
             <ContinueWatchingSection />
             <RecommendationsSection candidatePool={animePool} />
 
-            {kimiFeeds && kimiFeeds.buckets.trending.length > 0 && (
-              <Carousel
-                title="Scraped Trending (nyaa.si & ext.to)"
-                items={kimiFeeds.buckets.trending.map(mapKimiItemToCardProp)}
-                layout="portrait"
-              />
+            {kimiLoading ? (
+              <CarouselSkeleton title="Scraped Trending (nyaa.si & ext.to)" />
+            ) : (
+              kimiFeeds &&
+              kimiFeeds.buckets.trending.length > 0 && (
+                <Carousel
+                  title="Scraped Trending (nyaa.si & ext.to)"
+                  items={kimiFeeds.buckets.trending.map(mapKimiItemToCardProp)}
+                  layout="portrait"
+                />
+              )
             )}
             {kimiFeeds && kimiFeeds.buckets.latest.length > 0 && (
               <Carousel
@@ -315,6 +354,33 @@ export default function Home() {
                 items={kimiFeeds.buckets.latest.map(mapKimiItemToCardProp)}
                 layout="portrait"
               />
+            )}
+            {anikotoLoading ? (
+              <CarouselSkeleton title="Latest Episode Updates (Anikoto)" />
+            ) : (
+              <>
+                {anikotoSections.updated.length > 0 && (
+                  <Carousel
+                    title="Latest Episode Updates (Anikoto)"
+                    items={anikotoSections.updated}
+                    layout="portrait"
+                  />
+                )}
+                {anikotoSections.added.length > 0 && (
+                  <Carousel
+                    title="New Releases (Anikoto)"
+                    items={anikotoSections.added}
+                    layout="portrait"
+                  />
+                )}
+                {anikotoSections.completed.length > 0 && (
+                  <Carousel
+                    title="Just Completed (Anikoto)"
+                    items={anikotoSections.completed}
+                    layout="portrait"
+                  />
+                )}
+              </>
             )}
 
             {ANIME_RANKING_CATEGORIES.map((cat) => {

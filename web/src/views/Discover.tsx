@@ -309,6 +309,7 @@ export default function Discover() {
         <div className="flex flex-wrap gap-2 pt-1">
           {discoverMode === "browse" && activeMediaType === "anime"
             ? [
+                { id: "home", label: "Anikoto Home", malType: "airing", anikotoSection: "home" },
                 { id: "updated", label: "Updated", malType: "airing", anikotoSection: "updated" },
                 { id: "added", label: "Added", malType: "airing", anikotoSection: "added" },
                 { id: "popular", label: "Popular", malType: "bypopularity", anikotoSection: "popular" },
@@ -320,7 +321,11 @@ export default function Discover() {
                 { id: "ona", label: "ONA", malType: "tv", anikotoSection: "type/ona" },
                 { id: "ova", label: "OVA", malType: "ova", anikotoSection: "type/ova" },
                 { id: "special", label: "Special", malType: "special", anikotoSection: "type/special" },
+                { id: "tv-special", label: "TV Special", malType: "special", anikotoSection: "type/tv-special" },
                 { id: "music", label: "Music", malType: "all", anikotoSection: "type/music" },
+                { id: "pv", label: "PV", malType: "all", anikotoSection: "type/pv" },
+                { id: "cm", label: "CM", malType: "all", anikotoSection: "type/cm" },
+                { id: "az", label: "A-Z List", malType: "all", anikotoSection: "az-list/all" },
               ].map((f) => (
                 <button
                   key={f.id}

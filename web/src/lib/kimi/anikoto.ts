@@ -59,6 +59,7 @@ const SECTION_PATH_MAP: Record<string, string> = {
   upcoming: "/status/not-yet-aired",
   ongoing: "/status/currently-airing",
   completed: "/status/finished-airing",
+  "az-list/all": "/az-list",
 };
 
 function decodeHtml(str: string): string {

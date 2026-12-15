@@ -1,7 +1,8 @@
 "use client";
 import { useEffect, useState } from "react";
 import { Link } from "react-router";
-import { Download, FileDown, Loader2, Magnet, Play, RefreshCw, Tv, Users } from "lucide-react";
+import { Download, FileDown, Magnet, Play, RefreshCw, Tv, Users } from "lucide-react";
+import { Skeleton } from "./Skeletons";
 import {
   AnikotoWatchData,
   fetchAnikotoWatch,
@@ -120,9 +121,16 @@ export default function TorrentSourcesPanel({
       )}
 
       {loading ? (
-        <div className="flex items-center gap-2 py-6 justify-center text-xs text-muted-foreground">
-          <Loader2 className="w-4 h-4 animate-spin text-primary" />
-          <span>Scraping with Obscura...</span>
+        <div className="space-y-2 py-2">
+          {Array.from({ length: 3 }).map((_, idx) => (
+            <div key={idx} className="flex items-center justify-between gap-3 p-3 rounded-xl bg-white/[0.03] border border-white/5">
+              <div className="space-y-2 flex-1">
+                <Skeleton className="h-3.5 w-3/4" />
+                <Skeleton className="h-3 w-1/2" />
+              </div>
+              <Skeleton className="h-7 w-20 rounded-lg" />
+            </div>
+          ))}
         </div>
       ) : sources.length === 0 ? (
         <p className="text-xs text-muted-foreground py-4 text-center">
