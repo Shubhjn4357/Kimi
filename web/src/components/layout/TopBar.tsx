@@ -1,3 +1,4 @@
+"use client";
 import { useState, useEffect, useRef } from "react";
 import { LayoutGrid, Search, X, Loader2, ChevronDown, Check, Download } from "lucide-react";
 import { useNavigate, useLocation, useSearchParams } from "react-router";

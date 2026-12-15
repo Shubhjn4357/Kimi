@@ -1,3 +1,4 @@
+"use client";
 import React, { createContext, useContext, useState, useEffect } from "react";
 
 export type MediaType = "anime" | "movie" | "tv";

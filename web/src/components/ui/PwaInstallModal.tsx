@@ -1,3 +1,4 @@
+"use client";
 import React, { useState } from "react";
 import { X, Share, PlusSquare, Download, Monitor, Smartphone, Check } from "lucide-react";
 import { motion, AnimatePresence } from "framer-motion";

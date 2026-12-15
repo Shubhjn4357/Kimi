@@ -1,3 +1,4 @@
+"use client";
 import React from "react";
 import { Server, Check, Zap } from "lucide-react";
 import { cn } from "../../utils/cn";

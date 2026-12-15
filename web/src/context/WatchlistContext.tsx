@@ -1,3 +1,4 @@
+"use client";
 import React, { createContext, useContext, useEffect, useState, useCallback } from "react";
 
 export type WatchlistStatus = "Watching" | "Plan to Watch" | "Completed" | "On Hold" | "Dropped";

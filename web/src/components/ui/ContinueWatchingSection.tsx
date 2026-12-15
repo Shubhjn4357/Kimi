@@ -1,3 +1,4 @@
+"use client";
 import { Play, X, Clock, ChevronRight } from "lucide-react";
 import { Link, useNavigate } from "react-router";
 import { useContinueWatching, ContinueWatchingItem } from "../../context/ContinueWatchingContext";

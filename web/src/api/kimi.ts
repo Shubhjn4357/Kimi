@@ -4,16 +4,14 @@ import { cachedFetch } from "../utils/apiCache";
 export type KimiCategory = "anime" | "movie" | "tv";
 export type AppClientType = "android" | "web" | "agent";
 
-const ENV = (import.meta as unknown as { env?: Record<string, string> }).env || {};
-
 export function getBackendBaseUrl(): string {
   const stored = typeof localStorage !== "undefined" ? localStorage.getItem("kimi_backend_url") : null;
-  return (stored ?? ENV.VITE_BACKEND_URL ?? "").trim().replace(/\/$/, "");
+  return (stored ?? process.env.NEXT_PUBLIC_BACKEND_URL ?? "").trim().replace(/\/$/, "");
 }
 
 export function getKimiApiKey(): string {
   const stored = typeof localStorage !== "undefined" ? localStorage.getItem("kimi_api_key") : null;
-  return (stored ?? ENV.VITE_KIMI_API_KEY ?? "").trim();
+  return (stored ?? process.env.NEXT_PUBLIC_KIMI_API_KEY ?? "").trim();
 }
 
 export function buildKimiUrl(path: string): string {

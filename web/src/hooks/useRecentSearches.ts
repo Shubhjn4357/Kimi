@@ -1,3 +1,4 @@
+"use client";
 import { useState, useEffect } from "react";
 
 export function useRecentSearches(key: string = "kimi_recent_searches") {

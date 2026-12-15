@@ -1,3 +1,4 @@
+"use client";
 import React, { useMemo } from "react";
 import { Sparkles } from "lucide-react";
 import Carousel from "./Carousel";

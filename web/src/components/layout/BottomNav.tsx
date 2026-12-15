@@ -1,3 +1,4 @@
+"use client";
 import { Link, useLocation } from "react-router";
 import { Home, Search, Compass, Bookmark, Server } from "lucide-react";
 import { cn } from "../../utils/cn";

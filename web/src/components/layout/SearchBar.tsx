@@ -1,3 +1,4 @@
+"use client";
 import { useState, useEffect, useRef, useCallback } from "react";
 import { Search, X, Loader2, Film, Tv, Sparkles } from "lucide-react";
 import { useNavigate } from "react-router";
@@ -41,7 +42,7 @@ function mapAnimeToSearchResult(anime: MalAnime): SearchResult {
 function mapMovieToSearchResult(movie: TmdbMovie): SearchResult {
   const prop = mapTmdbMovieToProp(movie);
   return {
-    id: prop.id,
+    id: String(prop.id),
     title: prop.title,
     subtitle: prop.subtitle,
     image: prop.image,
@@ -54,7 +55,7 @@ function mapMovieToSearchResult(movie: TmdbMovie): SearchResult {
 function mapTvToSearchResult(tv: TmdbTvShow): SearchResult {
   const prop = mapTmdbTvToProp(tv);
   return {
-    id: prop.id,
+    id: String(prop.id),
     title: prop.title,
     subtitle: prop.subtitle,
     image: prop.image,

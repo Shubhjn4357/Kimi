@@ -1,3 +1,4 @@
+"use client";
 import { useEffect, useState } from "react";
 import { Link } from "react-router";
 import { Loader2, Magnet, Play, RefreshCw, Users } from "lucide-react";

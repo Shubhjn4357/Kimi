@@ -1,11 +1,13 @@
+"use client";
+
 import { Outlet, useLocation, useNavigate } from "react-router";
-import { useEffect, useRef } from "react";
+import React, { useEffect, useRef } from "react";
 import Sidebar from "./Sidebar";
 import TopBar from "./TopBar";
 import BottomNav from "./BottomNav";
 import { useMediaType } from "../../context/MediaTypeContext";
 
-export default function RootLayout() {
+export default function RootLayout({ children }: { children?: React.ReactNode }) {
   const location = useLocation();
   const navigate = useNavigate();
   const mainRef = useRef<HTMLElement>(null);
@@ -30,7 +32,7 @@ export default function RootLayout() {
   }
 
   if (isVideoPlayer) {
-    return <Outlet />;
+    return <>{children || <Outlet />}</>;
   }
 
   return (
@@ -44,7 +46,7 @@ export default function RootLayout() {
         
         {/* Main Content Area */}
         <main ref={mainRef} className="flex-1 overflow-y-auto overflow-x-hidden pb-20 md:pb-0 scroll-smooth">
-          <Outlet />
+          {children || <Outlet />}
         </main>
       </div>
 
