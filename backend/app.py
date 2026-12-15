@@ -128,6 +128,7 @@ if __name__ == "__main__":
         server_name="0.0.0.0",
         server_port=int(os.environ.get("GRADIO_SERVER_PORT", "7860")),
         prevent_thread_lock=True,
+        ssr_mode=False,
     )
     fastapi_app = getattr(getattr(demo, "server", None), "app", None) or getattr(demo, "app", None)
     if fastapi_app is not None:
@@ -137,4 +138,11 @@ if __name__ == "__main__":
             methods=["GET", "POST", "PATCH", "DELETE", "OPTIONS"],
         )
         print("[kimi-gradio] Mounted /api/kimi/* proxy on Gradio FastAPI app.")
-    demo.block_thread()
+
+    # Keep main thread alive as long as the backend or Gradio is running
+    try:
+        demo.block_thread()
+    except Exception:
+        pass
+    while True:
+        time.sleep(10)
