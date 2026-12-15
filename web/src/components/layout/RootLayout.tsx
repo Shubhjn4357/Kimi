@@ -11,14 +11,14 @@ export default function RootLayout({ children }: { children?: React.ReactNode })
   const location = useLocation();
   const navigate = useNavigate();
   const mainRef = useRef<HTMLElement>(null);
-  const { hasChosenCategory } = useMediaType();
+  const { hasChosenCategory, isReady } = useMediaType();
   const isVideoPlayer = location.pathname.startsWith('/watch/');
 
   useEffect(() => {
-    if (!hasChosenCategory) {
+    if (isReady && !hasChosenCategory) {
       navigate("/select", { replace: true });
     }
-  }, [hasChosenCategory, navigate]);
+  }, [isReady, hasChosenCategory, navigate]);
 
   useEffect(() => {
     if (mainRef.current) {
@@ -27,7 +27,7 @@ export default function RootLayout({ children }: { children?: React.ReactNode })
     window.scrollTo(0, 0);
   }, [location.pathname]);
 
-  if (!hasChosenCategory) {
+  if (!isReady || !hasChosenCategory) {
     return <div className="min-h-screen bg-[#09090b]" />;
   }
 
