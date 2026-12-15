@@ -5,7 +5,13 @@ import { ANIME_GENRES, fetchAnimeByGenre, fetchMalRanking, Genre } from "../api/
 import AnimeCard, { AnimeProp } from "../components/ui/AnimeCard";
 import { AnimeCardSkeleton } from "../components/ui/Skeletons";
 import { useMediaType } from "../context/MediaTypeContext";
-import { fetchKimiFeeds, KimiCategorizedFeeds, mapKimiItemToCardProp } from "../api/kimi";
+import {
+  fetchAnikotoCatalog,
+  fetchKimiFeeds,
+  KimiCategorizedFeeds,
+  mapAnikotoCardToProp,
+  mapKimiItemToCardProp,
+} from "../api/kimi";
 import {
   fetchMovieGenres,
   fetchTvGenres,
@@ -42,7 +48,12 @@ const FORMAT_FILTERS: { id: FormatFilter; label: string }[] = [
 export default function Discover() {
   const { activeMediaType } = useMediaType();
   const [discoverMode, setDiscoverMode] = useState<"browse" | "genres" | "formats">("genres");
-  const [selectedBrowse, setSelectedBrowse] = useState({ id: "updated", label: "Updated", malType: "airing" });
+  const [selectedBrowse, setSelectedBrowse] = useState({
+    id: "updated",
+    label: "Updated",
+    malType: "airing",
+    anikotoSection: "updated",
+  });
   const [formatFilter, setFormatFilter] = useState<FormatFilter>("all");
   const [kimiFeeds, setKimiFeeds] = useState<KimiCategorizedFeeds | null>(null);
   const [kimiLoading, setKimiLoading] = useState(false);
@@ -127,6 +138,14 @@ export default function Discover() {
     async function loadGenreItems() {
       try {
         if (activeMediaType === "anime") {
+          const anikotoRes = discoverMode === "browse" ? await fetchAnikotoCatalog(selectedBrowse.anikotoSection, 1) : null;
+          if (!isMounted) return;
+          if (anikotoRes && anikotoRes.items.length > 0) {
+            const mapped = anikotoRes.items.map(mapAnikotoCardToProp);
+            setItemList(mapped);
+            if (mapped.length < 18) setHasMore(false);
+            return;
+          }
           const res = discoverMode === "browse" ? await fetchMalRanking(selectedBrowse.malType, 24, 0) : await fetchAnimeByGenre(selectedAnimeGenre.id, 1, 24);
           if (!isMounted) return;
 
@@ -290,16 +309,18 @@ export default function Discover() {
         <div className="flex flex-wrap gap-2 pt-1">
           {discoverMode === "browse" && activeMediaType === "anime"
             ? [
-                { id: "updated", label: "Updated", malType: "airing" },
-                { id: "added", label: "Added", malType: "airing" },
-                { id: "popular", label: "Popular", malType: "bypopularity" },
-                { id: "upcoming", label: "Upcoming", malType: "upcoming" },
-                { id: "ongoing", label: "Ongoing", malType: "airing" },
-                { id: "completed", label: "Completed", malType: "all" },
-                { id: "tv", label: "TV", malType: "tv" },
-                { id: "movie", label: "Movie", malType: "movie" },
-                { id: "ova", label: "OVA", malType: "ova" },
-                { id: "special", label: "Special", malType: "special" },
+                { id: "updated", label: "Updated", malType: "airing", anikotoSection: "updated" },
+                { id: "added", label: "Added", malType: "airing", anikotoSection: "added" },
+                { id: "popular", label: "Popular", malType: "bypopularity", anikotoSection: "popular" },
+                { id: "upcoming", label: "Upcoming", malType: "upcoming", anikotoSection: "upcoming" },
+                { id: "ongoing", label: "Ongoing", malType: "airing", anikotoSection: "ongoing" },
+                { id: "completed", label: "Completed", malType: "all", anikotoSection: "completed" },
+                { id: "tv", label: "TV", malType: "tv", anikotoSection: "type/tv" },
+                { id: "movie", label: "Movie", malType: "movie", anikotoSection: "type/movie" },
+                { id: "ona", label: "ONA", malType: "tv", anikotoSection: "type/ona" },
+                { id: "ova", label: "OVA", malType: "ova", anikotoSection: "type/ova" },
+                { id: "special", label: "Special", malType: "special", anikotoSection: "type/special" },
+                { id: "music", label: "Music", malType: "all", anikotoSection: "type/music" },
               ].map((f) => (
                 <button
                   key={f.id}

@@ -1,8 +1,14 @@
 "use client";
 import { useEffect, useState } from "react";
 import { Link } from "react-router";
-import { Download, FileDown, Loader2, Magnet, Play, RefreshCw, Users } from "lucide-react";
-import { fetchKimiSources, getKimiDownloadUrl, KimiCategory, KimiTorrentSource } from "../../api/kimi";
+import { Download, FileDown, Loader2, Magnet, Play, RefreshCw, Tv, Users } from "lucide-react";
+import {
+  AnikotoWatchData,
+  fetchAnikotoWatch,
+  fetchKimiSources,
+  KimiCategory,
+  KimiTorrentSource,
+} from "../../api/kimi";
 
 interface TorrentSourcesPanelProps {
   title: string;
@@ -18,12 +24,18 @@ export default function TorrentSourcesPanel({
   episode,
 }: TorrentSourcesPanelProps) {
   const [sources, setSources] = useState<KimiTorrentSource[]>([]);
+  const [anikoto, setAnikoto] = useState<AnikotoWatchData | null>(null);
+  const [activeEmbed, setActiveEmbed] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
 
   const loadSources = async () => {
     setLoading(true);
-    const data = await fetchKimiSources({ title, category, season, episode });
+    const [data, ani] = await Promise.all([
+      fetchKimiSources({ title, category, season, episode }),
+      category === "anime" ? fetchAnikotoWatch({ title, ep: episode || 1 }) : Promise.resolve(null),
+    ]);
     setSources(data);
+    setAnikoto(ani);
     setLoading(false);
   };
 
@@ -31,9 +43,14 @@ export default function TorrentSourcesPanel({
     if (!title) return;
     let active = true;
     setLoading(true);
-    fetchKimiSources({ title, category, season, episode }).then((data) => {
+    setActiveEmbed(null);
+    Promise.all([
+      fetchKimiSources({ title, category, season, episode }),
+      category === "anime" ? fetchAnikotoWatch({ title, ep: episode || 1 }) : Promise.resolve(null),
+    ]).then(([data, ani]) => {
       if (active) {
         setSources(data);
+        setAnikoto(ani);
         setLoading(false);
       }
     });
@@ -62,6 +79,45 @@ export default function TorrentSourcesPanel({
           <RefreshCw className={`w-4 h-4 ${loading ? "animate-spin" : ""}`} />
         </button>
       </div>
+
+      {anikoto && anikoto.servers.some((s) => s.embedUrl) && (
+        <div className="p-3 rounded-xl bg-white/[0.03] border border-primary/20 space-y-2.5">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div className="flex items-center gap-1.5 text-xs font-bold text-white">
+              <Tv className="w-3.5 h-3.5 text-primary" />
+              <span>Anikoto Stream Servers (Ep {anikoto.activeEpisode})</span>
+            </div>
+            <div className="flex flex-wrap gap-1.5">
+              {anikoto.servers
+                .filter((s) => s.embedUrl)
+                .map((srv) => (
+                  <button
+                    key={srv.linkId}
+                    onClick={() => setActiveEmbed(srv.embedUrl!)}
+                    className={`px-2.5 py-1 rounded-lg text-[11px] font-bold uppercase cursor-pointer transition-colors ${
+                      activeEmbed === srv.embedUrl
+                        ? "bg-primary text-white"
+                        : "bg-white/10 text-white/80 hover:bg-white/20"
+                    }`}
+                  >
+                    {srv.audio} • {srv.name}
+                  </button>
+                ))}
+            </div>
+          </div>
+          {activeEmbed && (
+            <div className="aspect-video w-full rounded-xl overflow-hidden border border-white/10 bg-black">
+              <iframe
+                src={activeEmbed}
+                className="w-full h-full"
+                allowFullScreen
+                allow="autoplay; fullscreen"
+                title={`${title} Anikoto Player`}
+              />
+            </div>
+          )}
+        </div>
+      )}
 
       {loading ? (
         <div className="flex items-center gap-2 py-6 justify-center text-xs text-muted-foreground">
@@ -115,17 +171,16 @@ export default function TorrentSourcesPanel({
                       <Play className="w-3.5 h-3.5 fill-current" /> Stream
                     </Link>
                   )}
-                  {(src.downloadUrl || src.magnet) && (
+                  {src.downloadUrl && (
                     <a
-                      href={src.downloadUrl || getKimiDownloadUrl(src.magnet!)}
-                      target={src.downloadUrl ? "_blank" : undefined}
-                      rel={src.downloadUrl ? "noopener noreferrer" : undefined}
-                      download={src.downloadUrl ? undefined : true}
+                      href={src.downloadUrl}
+                      target="_blank"
+                      rel="noopener noreferrer"
                       className="px-2.5 py-1.5 rounded-lg bg-emerald-500/20 hover:bg-emerald-500/30 text-emerald-300 text-xs font-bold inline-flex items-center gap-1 transition-colors"
-                      title="Download"
+                      title="Direct Download"
                     >
                       <Download className="w-3.5 h-3.5" />
-                      <span className="hidden sm:inline">{src.downloadUrl ? "DDL" : "Download"}</span>
+                      <span className="hidden sm:inline">DDL</span>
                     </a>
                   )}
                   {src.torrentUrl && (

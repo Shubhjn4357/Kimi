@@ -220,6 +220,110 @@ export async function deleteExternalApp(id: string): Promise<void> {
   if (!res.ok) throw new Error(`HTTP ${res.status}`);
 }
 
+export interface AnikotoCard {
+  slug: string;
+  title: string;
+  poster: string;
+  type: string;
+  subCount: number;
+  dubCount: number;
+  malId?: number;
+  score?: string;
+  watchPath: string;
+}
+
+export interface AnikotoEpisode {
+  num: number;
+  title: string;
+  dataId: string;
+  dataIds: string;
+  sub: boolean;
+  dub: boolean;
+  malId?: number;
+}
+
+export interface AnikotoServer {
+  name: string;
+  audio: "sub" | "dub";
+  linkId: string;
+  embedUrl?: string;
+}
+
+export interface AnikotoWatchData {
+  slug: string;
+  animeId: string;
+  malId?: number;
+  title: string;
+  poster?: string;
+  synopsis?: string;
+  type?: string;
+  status?: string;
+  score?: string;
+  genres: string[];
+  episodes: AnikotoEpisode[];
+  activeEpisode: number;
+  servers: AnikotoServer[];
+}
+
+export async function fetchAnikotoCatalog(
+  section: string,
+  page = 1
+): Promise<{ section: string; page: number; count: number; items: AnikotoCard[] }> {
+  try {
+    const res = await fetch(
+      buildKimiUrl(`/api/kimi/anikoto/catalog?section=${encodeURIComponent(section)}&page=${page}`),
+      { headers: kimiHeaders() }
+    );
+    if (!res.ok) return { section, page, count: 0, items: [] };
+    return (await res.json()) as { section: string; page: number; count: number; items: AnikotoCard[] };
+  } catch {
+    return { section, page, count: 0, items: [] };
+  }
+}
+
+export async function fetchAnikotoWatch(params: {
+  slug?: string;
+  title?: string;
+  ep?: number;
+}): Promise<AnikotoWatchData | null> {
+  try {
+    const qs = new URLSearchParams();
+    if (params.slug) qs.set("slug", params.slug);
+    if (params.title) qs.set("title", params.title);
+    if (params.ep) qs.set("ep", String(params.ep));
+    const res = await fetch(buildKimiUrl(`/api/kimi/anikoto/watch?${qs.toString()}`), {
+      headers: kimiHeaders(),
+    });
+    if (!res.ok) return null;
+    return (await res.json()) as AnikotoWatchData;
+  } catch {
+    return null;
+  }
+}
+
+export function mapAnikotoCardToProp(card: AnikotoCard): AnimeProp {
+  const linkOverride = card.malId
+    ? `/anime/${card.malId}`
+    : `/title?title=${encodeURIComponent(card.title)}&category=anime&slug=${encodeURIComponent(card.slug)}`;
+  const subDub = [
+    card.subCount ? `SUB ${card.subCount}` : "",
+    card.dubCount ? `DUB ${card.dubCount}` : "",
+  ]
+    .filter(Boolean)
+    .join(" • ");
+
+  return {
+    id: card.malId ? String(card.malId) : card.slug,
+    title: card.title,
+    subtitle: subDub || card.type,
+    image: card.poster,
+    score: card.score || "N/A",
+    type: card.type || "TV",
+    mediaType: "anime",
+    linkOverride,
+  };
+}
+
 export function mapKimiItemToCardProp(item: KimiOrganizedItem): AnimeProp {
   let linkOverride: string;
 
