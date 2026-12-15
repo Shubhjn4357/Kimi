@@ -28,10 +28,10 @@ export default function TorrentSourcesPanel({
   const [activeEmbed, setActiveEmbed] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
 
-  const loadSources = async () => {
+  const loadSources = async (forceRefresh = false) => {
     setLoading(true);
     const [data, ani] = await Promise.all([
-      fetchKimiSources({ title, category, season, episode }),
+      fetchKimiSources({ title, category, season, episode, refresh: forceRefresh }),
       category === "anime" ? fetchAnikotoWatch({ title, ep: episode || 1 }) : Promise.resolve(null),
     ]);
     setSources(data);
@@ -71,7 +71,7 @@ export default function TorrentSourcesPanel({
           </p>
         </div>
         <button
-          onClick={loadSources}
+          onClick={() => loadSources(true)}
           disabled={loading}
           className="p-2 rounded-xl bg-white/5 hover:bg-white/10 text-white/70 hover:text-white transition-colors cursor-pointer disabled:opacity-50"
           title="Refresh scraped sources"

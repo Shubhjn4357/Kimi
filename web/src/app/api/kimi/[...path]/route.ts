@@ -154,7 +154,17 @@ export async function GET(
         : undefined;
       const audioParam = req.nextUrl.searchParams.get("audio");
       const audio = audioParam === "sub" || audioParam === "dub" ? audioParam : undefined;
-      const sources = await findSourcesForTitleEdge({ title, category, season, episode, audio });
+      const forceRefresh = req.nextUrl.searchParams.get("refresh") === "true";
+      const verifyLinks = req.nextUrl.searchParams.get("verify") !== "false";
+      const sources = await findSourcesForTitleEdge({
+        title,
+        category,
+        season,
+        episode,
+        audio,
+        forceRefresh,
+        verifyLinks,
+      });
       return NextResponse.json({ title, category, season, episode, count: sources.length, sources });
     }
 

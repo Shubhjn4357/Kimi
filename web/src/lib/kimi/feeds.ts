@@ -3,8 +3,16 @@ import { scrape1337xEdge, scrapeApibayEdge, scrapeExtEdge, scrapeNyaaEdge } from
 import { searchKayoanime } from "./kayoanime";
 import { fetchCinemetaCatalog, fetchTorrentioStreams } from "./torrentio";
 import { buildCategorizedBuckets, deduplicateAndOrganize, mergeSimilarByMetadata } from "./organizer";
+import {
+  checkSourceLinksHealth,
+  FEED_TTL_MS,
+  getCachedFeedFromDb,
+  getCachedSourcesFromDb,
+  markMediaHealthInDb,
+  saveFeedToDb,
+  saveSourcesToDb,
+} from "./db";
 
-const CACHE_TTL_MS = 10 * 60 * 1000;
 const feedCache = new Map<string, { data: CategorizedFeedsResponse; expiresAt: number }>();
 const metaCache = new Map<string, Partial<OrganizedMediaItem>>();
 
@@ -15,6 +23,14 @@ export async function getCategorizedFeedEdge(
   const cached = feedCache.get(category);
   if (!forceRefresh && cached && cached.expiresAt > Date.now()) {
     return cached.data;
+  }
+
+  if (!forceRefresh) {
+    const dbCached = await getCachedFeedFromDb(category);
+    if (dbCached && !dbCached.expired) {
+      feedCache.set(category, { data: dbCached.data, expiresAt: Date.now() + FEED_TTL_MS });
+      return dbCached.data;
+    }
   }
 
   const jobs: Promise<RawScrapedItem[]>[] = [];
@@ -54,7 +70,8 @@ export async function getCategorizedFeedEdge(
   const finalItems = matchedOnly.length >= 4 ? matchedOnly : merged;
 
   const response = buildCategorizedBuckets(finalItems, category);
-  feedCache.set(category, { data: response, expiresAt: Date.now() + CACHE_TTL_MS });
+  feedCache.set(category, { data: response, expiresAt: Date.now() + FEED_TTL_MS });
+  await saveFeedToDb(category, response);
   return response;
 }
 
@@ -117,8 +134,25 @@ export async function findSourcesForTitleEdge(params: {
   season?: number;
   episode?: number;
   audio?: "sub" | "dub";
+  forceRefresh?: boolean;
+  verifyLinks?: boolean;
 }): Promise<TorrentSource[]> {
-  const { title, category, season, episode, audio } = params;
+  const { title, category, season, episode, audio, forceRefresh, verifyLinks } = params;
+  const cacheKey = `${category}:${title.trim().toLowerCase()}:s${season ?? ""}:e${episode ?? ""}:${audio ?? ""}`;
+
+  if (!forceRefresh) {
+    const dbCached = await getCachedSourcesFromDb(cacheKey);
+    if (dbCached && !dbCached.expired && dbCached.isHealthy && dbCached.sources.length > 0) {
+      if (!verifyLinks) {
+        return dbCached.sources;
+      }
+      const healthy = await checkSourceLinksHealth(dbCached.sources);
+      if (healthy) {
+        return dbCached.sources;
+      }
+      await markMediaHealthInDb(cacheKey, false);
+    }
+  }
 
   const extraTorrentio: Promise<RawScrapedItem[]> =
     category === "movie" || category === "tv"
@@ -161,15 +195,21 @@ export async function findSourcesForTitleEdge(params: {
     : combined;
 
   const pool = filtered.length > 0 ? filtered : combined;
+  let finalSources: TorrentSource[];
   if (pool.length === 0 && query !== title) {
     const fallback = await searchOrganizedMediaEdge(title, category);
-    return fallback
+    finalSources = fallback
       .flatMap((i) => i.sources)
       .sort((a, b) => b.qualityScore - a.qualityScore || b.seeders - a.seeders)
       .slice(0, 25);
+  } else {
+    finalSources = pool.sort((a, b) => b.qualityScore - a.qualityScore || b.seeders - a.seeders).slice(0, 25);
   }
 
-  return pool.sort((a, b) => b.qualityScore - a.qualityScore || b.seeders - a.seeders).slice(0, 25);
+  if (finalSources.length > 0) {
+    await saveSourcesToDb({ cacheKey, category, title, sources: finalSources });
+  }
+  return finalSources;
 }
 
 async function enrichPostersEdge(items: OrganizedMediaItem[], fallbackCat: MediaCategory): Promise<void> {

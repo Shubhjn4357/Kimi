@@ -148,12 +148,14 @@ export async function fetchKimiSources(params: {
   season?: number;
   episode?: number;
   audio?: "sub" | "dub";
+  refresh?: boolean;
 }): Promise<KimiTorrentSource[]> {
   try {
     const qs = new URLSearchParams({ title: params.title, category: params.category });
     if (params.season !== undefined) qs.set("season", String(params.season));
     if (params.episode !== undefined) qs.set("episode", String(params.episode));
     if (params.audio) qs.set("audio", params.audio);
+    if (params.refresh) qs.set("refresh", "true");
     const res = await fetch(buildKimiUrl(`/api/kimi/sources?${qs.toString()}`), {
       headers: kimiHeaders(),
     });
