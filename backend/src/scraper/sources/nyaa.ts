@@ -39,7 +39,66 @@ export async function scrapeNyaa(options: NyaaQueryOptions = {}): Promise<RawScr
 
   const url = `${NYAA_BASE}/?${params.toString()}`;
   const { html } = await fetchHtmlWithObscura(url, { preferDirect: true, timeoutMs: 15000 });
-  return parseNyaaHtml(html, category).slice(0, limit);
+  const parsed = parseNyaaHtml(html, category);
+  if (parsed.length > 0) {
+    return parsed.slice(0, limit);
+  }
+
+  // Fallback to nyaa.si RSS XML feed if HTML returned empty
+  const rssParams = new URLSearchParams({
+    page: "rss",
+    c: catCode,
+    q: options.query?.trim() || "",
+  });
+  const rssUrl = `${NYAA_BASE}/?${rssParams.toString()}`;
+  const rssRes = await fetch(rssUrl, {
+    signal: AbortSignal.timeout(10000),
+    headers: { "User-Agent": "Mozilla/5.0" },
+  }).catch(() => null);
+  if (!rssRes || !rssRes.ok) return [];
+  const xml = await rssRes.text();
+  return parseNyaaRss(xml, category).slice(0, limit);
+}
+
+/**
+ * Parses nyaa.si RSS XML into RawScrapedItem entries.
+ */
+export function parseNyaaRss(xml: string, defaultCategory: MediaCategory = "anime"): RawScrapedItem[] {
+  if (!xml) return [];
+  const $ = cheerio.load(xml, { xmlMode: true });
+  const items: RawScrapedItem[] = [];
+
+  $("item").each((_, el) => {
+    const rawTitle = $(el).find("title").text().trim();
+    if (!rawTitle) return;
+    const infoHash = $(el).find("nyaa\\:infoHash, infoHash").text().trim();
+    const link = $(el).find("link").text().trim();
+    const guid = $(el).find("guid").text().trim();
+    const size = $(el).find("nyaa\\:size, size").text().trim() || "0 B";
+    const seeders = parseInt($(el).find("nyaa\\:seeders, seeders").text().trim(), 10) || 0;
+    const leechers = parseInt($(el).find("nyaa\\:leechers, leechers").text().trim(), 10) || 0;
+    const pubDate = $(el).find("pubDate").text().trim();
+
+    const magnet = infoHash
+      ? `magnet:?xt=urn:btih:${infoHash}&dn=${encodeURIComponent(rawTitle)}`
+      : undefined;
+
+    items.push({
+      site: "nyaa",
+      rawTitle,
+      category: defaultCategory,
+      magnet,
+      torrentUrl: link.endsWith(".torrent") ? link : undefined,
+      pageUrl: guid || undefined,
+      size,
+      sizeBytes: parseSizeToBytes(size),
+      seeders,
+      leechers,
+      publishedAt: pubDate ? new Date(pubDate).toISOString() : new Date().toISOString(),
+    });
+  });
+
+  return items;
 }
 
 /**

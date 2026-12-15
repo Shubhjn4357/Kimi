@@ -1,8 +1,8 @@
 "use client";
 import { useEffect, useState } from "react";
 import { useNavigate, useSearchParams } from "react-router";
-import { ArrowLeft, ExternalLink, Loader2, Magnet, Server, Wifi } from "lucide-react";
-import { buildKimiUrl, getKimiStreamUrl, kimiHeaders } from "../api/kimi";
+import { ArrowLeft, Download, ExternalLink, Loader2, Magnet, Server, Wifi } from "lucide-react";
+import { buildKimiUrl, getKimiDownloadUrl, getKimiStreamUrl, kimiHeaders } from "../api/kimi";
 
 interface StreamInfo {
   name: string;
@@ -89,15 +89,26 @@ export default function TorrentPlayer() {
         </div>
 
         {magnet && (
-          <a
-            href={magnet}
-            className="px-3.5 py-2 rounded-xl bg-white/10 hover:bg-white/15 text-xs font-semibold flex items-center gap-2 shrink-0 transition-colors"
-            title="Open magnet in external player (VLC / qBittorrent)"
-          >
-            <Magnet className="w-4 h-4 text-primary" />
-            <span className="hidden sm:inline">External Magnet</span>
-            <ExternalLink className="w-3.5 h-3.5 opacity-70" />
-          </a>
+          <div className="flex items-center gap-2 shrink-0">
+            <a
+              href={getKimiDownloadUrl(magnet, fileIdx)}
+              download
+              className="px-3.5 py-2 rounded-xl bg-emerald-500/20 hover:bg-emerald-500/30 text-emerald-300 text-xs font-bold flex items-center gap-2 transition-colors"
+              title="Download video directly from kimi stream"
+            >
+              <Download className="w-4 h-4" />
+              <span className="hidden sm:inline">Download</span>
+            </a>
+            <a
+              href={magnet}
+              className="px-3.5 py-2 rounded-xl bg-white/10 hover:bg-white/15 text-xs font-semibold flex items-center gap-2 transition-colors"
+              title="Open magnet in external player (VLC / qBittorrent)"
+            >
+              <Magnet className="w-4 h-4 text-primary" />
+              <span className="hidden sm:inline">External Magnet</span>
+              <ExternalLink className="w-3.5 h-3.5 opacity-70" />
+            </a>
+          </div>
         )}
       </header>
 

@@ -2,6 +2,7 @@ import { serve } from "@hono/node-server";
 import { serveStatic } from "@hono/node-server/serve-static";
 import { Hono } from "hono";
 import { cors } from "hono/cors";
+import { logger } from "hono/logger";
 import fs from "node:fs";
 import path from "node:path";
 import { Readable } from "node:stream";
@@ -47,6 +48,7 @@ app.use(
   })
 );
 
+app.use("/api/kimi/*", logger());
 app.use("/api/kimi/*", rateLimitMiddleware());
 app.use("/api/kimi/*", kimiAuthMiddleware());
 
@@ -314,6 +316,7 @@ app.get("/api/kimi/stream", async (c) => {
   if (!magnet) return c.json({ error: "Missing magnet parameter" }, 400);
 
   const fileIdx = c.req.query("file") ? Number(c.req.query("file")) : undefined;
+  const isDownload = c.req.query("download") === "1" || c.req.query("download") === "true";
 
   try {
     const torrent = await getOrAddTorrent(magnet);
@@ -323,6 +326,10 @@ app.get("/api/kimi/stream", async (c) => {
     const total = file.length;
     const contentType = getVideoMimeType(file.name);
     const rangeHeader = c.req.header("range");
+    const safeFilename = path.basename(file.name).replace(/["\r\n]/g, "_");
+    const extraHeaders: Record<string, string> = isDownload
+      ? { "Content-Disposition": `attachment; filename="${safeFilename}"` }
+      : {};
 
     if (rangeHeader) {
       const match = rangeHeader.match(/bytes=(\d+)-(\d*)/);
@@ -338,6 +345,7 @@ app.get("/api/kimi/stream", async (c) => {
           "Accept-Ranges": "bytes",
           "Content-Length": String(chunkSize),
           "Content-Type": contentType,
+          ...extraHeaders,
         },
       });
     }
@@ -349,6 +357,7 @@ app.get("/api/kimi/stream", async (c) => {
         "Content-Length": String(total),
         "Accept-Ranges": "bytes",
         "Content-Type": contentType,
+        ...extraHeaders,
       },
     });
   } catch (err) {

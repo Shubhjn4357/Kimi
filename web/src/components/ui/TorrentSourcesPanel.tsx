@@ -1,8 +1,8 @@
 "use client";
 import { useEffect, useState } from "react";
 import { Link } from "react-router";
-import { Loader2, Magnet, Play, RefreshCw, Users } from "lucide-react";
-import { fetchKimiSources, KimiCategory, KimiTorrentSource } from "../../api/kimi";
+import { Download, Loader2, Magnet, Play, RefreshCw, Users } from "lucide-react";
+import { fetchKimiSources, getKimiDownloadUrl, KimiCategory, KimiTorrentSource } from "../../api/kimi";
 
 interface TorrentSourcesPanelProps {
   title: string;
@@ -108,6 +108,15 @@ export default function TorrentSourcesPanel({
                   >
                     <Play className="w-3.5 h-3.5 fill-current" /> Stream
                   </Link>
+                  <a
+                    href={getKimiDownloadUrl(src.magnet)}
+                    download
+                    className="px-2.5 py-1.5 rounded-lg bg-emerald-500/20 hover:bg-emerald-500/30 text-emerald-300 text-xs font-bold inline-flex items-center gap-1 transition-colors"
+                    title="Download video from stream"
+                  >
+                    <Download className="w-3.5 h-3.5" />
+                    <span className="hidden sm:inline">Download</span>
+                  </a>
                   <a
                     href={src.magnet}
                     className="p-1.5 rounded-lg bg-white/10 hover:bg-white/15 text-white/80 hover:text-white transition-colors"

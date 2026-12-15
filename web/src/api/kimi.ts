@@ -166,6 +166,10 @@ export function getKimiStreamUrl(magnet: string, fileIndex?: number): string {
   return buildKimiUrl(`/api/kimi/stream?${qs.toString()}`);
 }
 
+export function getKimiDownloadUrl(magnet: string, fileIndex?: number): string {
+  return `${getKimiStreamUrl(magnet, fileIndex)}&download=1`;
+}
+
 export async function fetchRegisteredApps(): Promise<RegisteredApp[]> {
   const res = await fetch(buildKimiUrl("/api/kimi/apps"), { headers: kimiHeaders() });
   if (!res.ok) throw new Error(`HTTP ${res.status}`);
