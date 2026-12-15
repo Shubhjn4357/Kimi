@@ -8,8 +8,7 @@ from pathlib import Path
 
 import gradio as gr
 import httpx
-import uvicorn
-from fastapi import FastAPI, Request
+from fastapi import Request
 from fastapi.responses import JSONResponse, StreamingResponse
 
 ROOT_DIR = Path(__file__).resolve().parent
@@ -20,7 +19,7 @@ BACKEND_URL = f"http://127.0.0.1:{BACKEND_PORT}"
 
 
 def ensure_node() -> Path:
-    """Downloads a standalone Node.js v22 Linux x64 binary into /tmp if not already present."""
+    """Downloads a standalone Node.js v22 Linux binary into /tmp if not already present."""
     node_bin = NODE_DIR / "bin" / "node"
     if node_bin.exists():
         return NODE_DIR / "bin"
@@ -51,6 +50,8 @@ def start_node_backend():
     env = os.environ.copy()
     env["PATH"] = f"{bin_dir}:{env.get('PATH', '')}"
     env["PORT"] = BACKEND_PORT
+    env.pop("GRADIO_SERVER_PORT", None)
+    env.pop("SERVER_PORT", None)
 
     npm_cmd = str(bin_dir / "npm")
     node_cmd = str(bin_dir / "node")
@@ -66,7 +67,6 @@ def start_node_backend():
     print(f"[kimi-gradio] Starting kimi Node backend on port {BACKEND_PORT}...")
     proc = subprocess.Popen([npx_cmd, "tsx", "src/index.ts"], cwd=ROOT_DIR, env=env)
 
-    # Wait briefly for backend readiness
     for _ in range(25):
         try:
             r = httpx.get(f"{BACKEND_URL}/api/kimi/health", timeout=1.0)
@@ -78,11 +78,6 @@ def start_node_backend():
     return proc
 
 
-backend_proc = start_node_backend()
-fastapi_app = FastAPI(title="Kimi API Proxy")
-
-
-@fastapi_app.api_route("/api/kimi/{path:path}", methods=["GET", "POST", "PATCH", "DELETE", "OPTIONS"])
 async def proxy_kimi(path: str, request: Request):
     """Streams /api/kimi/* requests (including SSE & HTTP 206 video ranges) to the Node backend."""
     target_url = f"{BACKEND_URL}/api/kimi/{path}"
@@ -117,26 +112,29 @@ async def proxy_kimi(path: str, request: Request):
         return JSONResponse({"error": "Backend proxy error", "detail": str(exc)}, status_code=502)
 
 
+backend_proc = start_node_backend()
+
 with gr.Blocks(title="Kimi API Backend") as demo:
     gr.Markdown(
         "# Kimi API Backend\n"
-        "Running **Hono + Obscura + WebTorrent** behind Hugging Face Gradio Space (Free Tier).\n\n"
+        "Running **Hono + Obscura + WebTorrent** inside Hugging Face Gradio Space (Free Tier).\n\n"
         "- Health: `/api/kimi/health`\n"
         "- Docs: `/api/kimi/docs`\n"
         "- Feeds: `/api/kimi/feeds/all?category=anime|movie|tv`\n"
     )
 
-app = gr.mount_gradio_app(fastapi_app, demo, path="/")
-
 if __name__ == "__main__":
-    import socket
-
-    target_port = int(os.environ.get("PORT", "7860"))
-    # Wait briefly in case a previous Space instance is still releasing port 7860
-    for _ in range(10):
-        with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as s:
-            if s.connect_ex(("127.0.0.1", target_port)) != 0:
-                break
-        time.sleep(1.0)
-
-    uvicorn.run(app, host="0.0.0.0", port=target_port)
+    demo.launch(
+        server_name="0.0.0.0",
+        server_port=int(os.environ.get("GRADIO_SERVER_PORT", "7860")),
+        prevent_thread_lock=True,
+    )
+    fastapi_app = getattr(getattr(demo, "server", None), "app", None) or getattr(demo, "app", None)
+    if fastapi_app is not None:
+        fastapi_app.add_api_route(
+            "/api/kimi/{path:path}",
+            proxy_kimi,
+            methods=["GET", "POST", "PATCH", "DELETE", "OPTIONS"],
+        )
+        print("[kimi-gradio] Mounted /api/kimi/* proxy on Gradio FastAPI app.")
+    demo.block_thread()
