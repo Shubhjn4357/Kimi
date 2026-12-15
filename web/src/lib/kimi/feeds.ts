@@ -1,5 +1,6 @@
 import { CategorizedFeedsResponse, MediaCategory, OrganizedMediaItem, RawScrapedItem, TorrentSource } from "./types";
 import { scrape1337xEdge, scrapeApibayEdge, scrapeExtEdge, scrapeNyaaEdge } from "./sources";
+import { fetchCinemetaCatalog, fetchTorrentioStreams } from "./torrentio";
 import { buildCategorizedBuckets, deduplicateAndOrganize } from "./organizer";
 
 const CACHE_TTL_MS = 10 * 60 * 1000;
@@ -23,10 +24,22 @@ export async function getCategorizedFeedEdge(
       scrapeExtEdge({ category: "anime", mode: "trending", limit: 20 })
     );
   } else {
+    // Primary JSON feeds: Cinemeta -> Torrentio + PirateBay (apibay.org)
+    const cinemetaTop = await fetchCinemetaCatalog(category);
+    const topIds = cinemetaTop.slice(0, 6);
     jobs.push(
+      ...topIds.map((m) =>
+        fetchTorrentioStreams({
+          imdbId: m.id,
+          category,
+          season: 1,
+          episode: 1,
+          titleHint: m.name,
+        })
+      ),
       scrapeApibayEdge({ category, limit: 35 }),
       scrape1337xEdge({ category, limit: 12 }),
-      scrapeExtEdge({ category, mode: "trending", limit: 25 })
+      scrapeExtEdge({ category, mode: "trending", limit: 20 })
     );
   }
 
@@ -53,6 +66,24 @@ export async function searchOrganizedMediaEdge(
     if (cat === "anime") {
       tasks.push(scrapeNyaaEdge({ query: cleanQuery, category: "anime", sort: "seeders", limit: 25 }));
     } else {
+      // Search Cinemeta for IMDb ID -> fetch Torrentio streams in JSON, plus PirateBay JSON
+      tasks.push(
+        fetchCinemetaCatalog(cat, cleanQuery).then(async (metas) => {
+          const top = metas.slice(0, 3);
+          const streams = await Promise.all(
+            top.map((m) =>
+              fetchTorrentioStreams({
+                imdbId: m.id,
+                category: cat,
+                season: 1,
+                episode: 1,
+                titleHint: m.name,
+              })
+            )
+          );
+          return streams.flat();
+        })
+      );
       tasks.push(scrapeApibayEdge({ query: cleanQuery, category: cat, limit: 25 }));
     }
     tasks.push(scrape1337xEdge({ query: cleanQuery, category: cat, limit: 10 }));
@@ -72,6 +103,22 @@ export async function findSourcesForTitleEdge(params: {
   episode?: number;
 }): Promise<TorrentSource[]> {
   const { title, category, season, episode } = params;
+
+  const extraTorrentio: Promise<RawScrapedItem[]> =
+    category === "movie" || category === "tv"
+      ? fetchCinemetaCatalog(category, title).then(async (metas) => {
+          const best = metas[0];
+          if (!best) return [];
+          return fetchTorrentioStreams({
+            imdbId: best.id,
+            category,
+            season,
+            episode,
+            titleHint: best.name,
+          });
+        })
+      : Promise.resolve([]);
+
   let query = title;
   if (category === "tv" && season !== undefined && episode !== undefined) {
     query = `${title} S${String(season).padStart(2, "0")}E${String(episode).padStart(2, "0")}`;
@@ -79,13 +126,25 @@ export async function findSourcesForTitleEdge(params: {
     query = `${title} ${String(episode).padStart(2, "0")}`;
   }
 
-  let organized = await searchOrganizedMediaEdge(query, category);
-  let sources = organized.flatMap((i) => i.sources);
-  if (sources.length === 0 && query !== title) {
-    organized = await searchOrganizedMediaEdge(title, category);
-    sources = organized.flatMap((i) => i.sources);
+  const [torrentioRaw, organized] = await Promise.all([
+    extraTorrentio,
+    searchOrganizedMediaEdge(query, category),
+  ]);
+
+  const combined = [
+    ...deduplicateAndOrganize(torrentioRaw, category).flatMap((i) => i.sources),
+    ...organized.flatMap((i) => i.sources),
+  ];
+
+  if (combined.length === 0 && query !== title) {
+    const fallback = await searchOrganizedMediaEdge(title, category);
+    return fallback
+      .flatMap((i) => i.sources)
+      .sort((a, b) => b.qualityScore - a.qualityScore || b.seeders - a.seeders)
+      .slice(0, 25);
   }
-  return sources.sort((a, b) => b.qualityScore - a.qualityScore || b.seeders - a.seeders).slice(0, 25);
+
+  return combined.sort((a, b) => b.qualityScore - a.qualityScore || b.seeders - a.seeders).slice(0, 25);
 }
 
 async function enrichPostersEdge(items: OrganizedMediaItem[], fallbackCat: MediaCategory): Promise<void> {
@@ -134,21 +193,11 @@ async function enrichPostersEdge(items: OrganizedMediaItem[], fallbackCat: Media
             // Fall through to Cinemeta
           }
           if (!matched) {
-            const cmType = cat === "movie" ? "movie" : "series";
-            const cmRes = await fetch(
-              `https://v3-cinemeta.strem.io/catalog/${cmType}/top/search=${encodeURIComponent(item.title)}.json`,
-              { signal: AbortSignal.timeout(3000) }
-            );
-            if (cmRes.ok) {
-              const cmJson = (await cmRes.json()) as {
-                metas?: Array<{ poster?: string; background?: string; imdbRating?: string }>;
-              };
-              const cm = cmJson.metas?.[0];
-              if (cm) {
-                item.poster = cm.poster;
-                item.backdrop = cm.background;
-                item.score = cm.imdbRating;
-              }
+            const cm = (await fetchCinemetaCatalog(cat, item.title))[0];
+            if (cm) {
+              item.poster = cm.poster;
+              item.backdrop = cm.background;
+              item.score = cm.imdbRating;
             }
           }
         }
