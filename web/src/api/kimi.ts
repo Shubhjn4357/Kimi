@@ -113,7 +113,7 @@ export async function fetchKimiFeeds(
     try {
       const res = await fetch(
         buildKimiUrl(`/api/kimi/feeds/all?category=${category}${refresh ? "&refresh=true" : ""}`),
-        { headers: kimiHeaders() }
+        { headers: kimiHeaders(), signal: AbortSignal.timeout(12000) }
       );
       if (!res.ok) return null;
       return (await res.json()) as KimiCategorizedFeeds;
@@ -274,7 +274,7 @@ export async function fetchAnikotoCatalog(
   try {
     const res = await fetch(
       buildKimiUrl(`/api/kimi/anikoto/catalog?section=${encodeURIComponent(section)}&page=${page}`),
-      { headers: kimiHeaders() }
+      { headers: kimiHeaders(), signal: AbortSignal.timeout(12000) }
     );
     if (!res.ok) return { section, page, count: 0, items: [] };
     return (await res.json()) as { section: string; page: number; count: number; items: AnikotoCard[] };

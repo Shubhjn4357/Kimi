@@ -75,12 +75,16 @@ export default function Home() {
   useEffect(() => {
     let active = true;
     setKimiLoading(true);
-    fetchKimiFeeds(activeMediaType).then((data) => {
-      if (active) {
-        setKimiFeeds(data);
-        setKimiLoading(false);
-      }
-    });
+    fetchKimiFeeds(activeMediaType)
+      .then((data) => {
+        if (active) setKimiFeeds(data);
+      })
+      .catch(() => {
+        if (active) setKimiFeeds(null);
+      })
+      .finally(() => {
+        if (active) setKimiLoading(false);
+      });
     return () => {
       active = false;
     };
@@ -94,15 +98,19 @@ export default function Home() {
       fetchAnikotoCatalog("updated", 1),
       fetchAnikotoCatalog("added", 1),
       fetchAnikotoCatalog("completed", 1),
-    ]).then(([upd, add, comp]) => {
-      if (!active) return;
-      setAnikotoSections({
-        updated: upd.items.map(mapAnikotoCardToProp),
-        added: add.items.map(mapAnikotoCardToProp),
-        completed: comp.items.map(mapAnikotoCardToProp),
+    ])
+      .then(([upd, add, comp]) => {
+        if (!active) return;
+        setAnikotoSections({
+          updated: upd.items.map(mapAnikotoCardToProp),
+          added: add.items.map(mapAnikotoCardToProp),
+          completed: comp.items.map(mapAnikotoCardToProp),
+        });
+      })
+      .catch(() => {})
+      .finally(() => {
+        if (active) setAnikotoLoading(false);
       });
-      setAnikotoLoading(false);
-    });
     return () => {
       active = false;
     };
