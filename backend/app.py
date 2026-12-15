@@ -11,6 +11,15 @@ import httpx
 from fastapi import Request
 from fastapi.responses import JSONResponse, StreamingResponse
 
+try:
+    import spaces
+
+    @spaces.GPU
+    def _kimi_gpu_noop():
+        return "ok"
+except Exception:
+    pass
+
 ROOT_DIR = Path(__file__).resolve().parent
 NODE_DIR = Path("/tmp/kimi-node")
 NODE_VERSION = "v22.14.0"
