@@ -1,0 +1,23 @@
+{
+  "name": "kimi-monorepo",
+  "private": true,
+  "version": "1.0.0",
+  "type": "module",
+  "workspaces": [
+    "web",
+    "backend"
+  ],
+  "scripts": {
+    "dev": "concurrently -n web,backend -c cyan,magenta \"npm --workspace=web run dev\" \"npm --workspace=backend run dev\"",
+    "dev:web": "npm --workspace=web run dev",
+    "dev:backend": "npm --workspace=backend run dev",
+    "build": "npm --workspace=web run build",
+    "build:backend": "npm --workspace=backend run build",
+    "test": "npm --workspace=backend run test",
+    "lint": "npm --workspace=backend run lint"
+  },
+  "devDependencies": {
+    "concurrently": "^10.1.0",
+    "typescript": "^5.7.0"
+  }
+}

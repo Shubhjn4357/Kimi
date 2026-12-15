@@ -1,0 +1,125 @@
+import { useEffect, useState } from "react";
+import { Link } from "react-router";
+import { Loader2, Magnet, Play, RefreshCw, Users } from "lucide-react";
+import { fetchKimiSources, KimiCategory, KimiTorrentSource } from "../../api/kimi";
+
+interface TorrentSourcesPanelProps {
+  title: string;
+  category: KimiCategory;
+  season?: number;
+  episode?: number;
+}
+
+export default function TorrentSourcesPanel({
+  title,
+  category,
+  season,
+  episode,
+}: TorrentSourcesPanelProps) {
+  const [sources, setSources] = useState<KimiTorrentSource[]>([]);
+  const [loading, setLoading] = useState(true);
+
+  const loadSources = async () => {
+    setLoading(true);
+    const data = await fetchKimiSources({ title, category, season, episode });
+    setSources(data);
+    setLoading(false);
+  };
+
+  useEffect(() => {
+    if (!title) return;
+    let active = true;
+    setLoading(true);
+    fetchKimiSources({ title, category, season, episode }).then((data) => {
+      if (active) {
+        setSources(data);
+        setLoading(false);
+      }
+    });
+    return () => {
+      active = false;
+    };
+  }, [title, category, season, episode]);
+
+  return (
+    <section className="rounded-2xl bg-[#111116] border border-white/10 p-4 sm:p-5 space-y-3">
+      <div className="flex items-center justify-between gap-3">
+        <div>
+          <h3 className="text-sm sm:text-base font-display font-bold text-white">
+            Scraped Sources (nyaa.si &amp; ext.to)
+          </h3>
+          <p className="text-xs text-muted-foreground">
+            Auto-deduplicated &amp; ranked by quality, audio, and seeders
+          </p>
+        </div>
+        <button
+          onClick={loadSources}
+          disabled={loading}
+          className="p-2 rounded-xl bg-white/5 hover:bg-white/10 text-white/70 hover:text-white transition-colors cursor-pointer disabled:opacity-50"
+          title="Refresh scraped sources"
+        >
+          <RefreshCw className={`w-4 h-4 ${loading ? "animate-spin" : ""}`} />
+        </button>
+      </div>
+
+      {loading ? (
+        <div className="flex items-center gap-2 py-6 justify-center text-xs text-muted-foreground">
+          <Loader2 className="w-4 h-4 animate-spin text-primary" />
+          <span>Scraping with Obscura...</span>
+        </div>
+      ) : sources.length === 0 ? (
+        <p className="text-xs text-muted-foreground py-4 text-center">
+          No indexed torrent sources found for this title yet.
+        </p>
+      ) : (
+        <div className="space-y-2 max-h-80 overflow-y-auto pr-1">
+          {sources.slice(0, 12).map((src) => (
+            <div
+              key={src.id}
+              className="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 p-3 rounded-xl bg-white/[0.03] border border-white/5 hover:border-primary/30 transition-colors"
+            >
+              <div className="min-w-0 space-y-1">
+                <p className="text-xs font-medium text-white truncate" title={src.rawTitle}>
+                  {src.rawTitle}
+                </p>
+                <div className="flex flex-wrap items-center gap-1.5 text-[11px] text-muted-foreground">
+                  <span className="px-1.5 py-0.5 rounded bg-primary/20 text-primary font-semibold uppercase">
+                    {src.site}
+                  </span>
+                  <span className="px-1.5 py-0.5 rounded bg-white/10 text-white/80">
+                    {src.parsed.resolution}
+                  </span>
+                  <span className="px-1.5 py-0.5 rounded bg-white/5 text-white/70 uppercase">
+                    {src.parsed.audioType}
+                  </span>
+                  <span>{src.size}</span>
+                  <span className="inline-flex items-center gap-1 text-emerald-400 font-semibold">
+                    <Users className="w-3 h-3" /> {src.seeders}
+                  </span>
+                </div>
+              </div>
+
+              {src.magnet && (
+                <div className="flex items-center gap-2 shrink-0">
+                  <Link
+                    to={`/watch/torrent?title=${encodeURIComponent(title)}&magnet=${encodeURIComponent(src.magnet)}`}
+                    className="px-3 py-1.5 rounded-lg bg-primary hover:bg-primary/90 text-white text-xs font-bold inline-flex items-center gap-1.5 transition-colors"
+                  >
+                    <Play className="w-3.5 h-3.5 fill-current" /> Stream
+                  </Link>
+                  <a
+                    href={src.magnet}
+                    className="p-1.5 rounded-lg bg-white/10 hover:bg-white/15 text-white/80 hover:text-white transition-colors"
+                    title="Open magnet externally"
+                  >
+                    <Magnet className="w-3.5 h-3.5" />
+                  </a>
+                </div>
+              )}
+            </div>
+          ))}
+        </div>
+      )}
+    </section>
+  );
+}

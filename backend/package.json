@@ -1,0 +1,26 @@
+{
+  "name": "@kimi/backend",
+  "private": true,
+  "version": "1.0.0",
+  "type": "module",
+  "scripts": {
+    "dev": "tsx watch src/index.ts",
+    "start": "tsx src/index.ts",
+    "build": "tsc --noEmit",
+    "lint": "tsc --noEmit",
+    "test": "tsx --test src/tests/scraper.test.ts src/tests/auth.test.ts"
+  },
+  "dependencies": {
+    "@hono/node-server": "^2.1.12",
+    "cheerio": "^1.2.0",
+    "hono": "^5.0.3",
+    "obscura-node": "^1.2.1",
+    "webtorrent": "^3.0.21"
+  },
+  "devDependencies": {
+    "@types/node": "^22.0.0",
+    "@types/webtorrent": "^3.0.0",
+    "tsx": "^4.23.16",
+    "typescript": "^5.7.0"
+  }
+}

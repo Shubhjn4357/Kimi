@@ -1,0 +1,19 @@
+{
+  "name": "kimi - Streaming & Tracker",
+  "short_name": "kimi",
+  "description": "Watch, discover, and track your favorite media seamlessly.",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#09090b",
+  "theme_color": "#8b5cf6",
+  "orientation": "portrait-primary",
+  "scope": "/",
+  "icons": [
+    {
+      "src": "/pwa-icon.svg",
+      "sizes": "192x192 512x512",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    }
+  ]
+}

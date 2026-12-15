@@ -1,0 +1,8 @@
+{
+  "name": "kimi",
+  "description": "Full-stack streaming, scraping, and discovery app",
+  "requestFramePermissions": [],
+  "majorCapabilities": [
+    "MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"
+  ]
+}
