@@ -16,7 +16,9 @@ export interface RegisteredApp {
   createdAt: string;
 }
 
-const DATA_DIR = path.resolve(process.cwd(), "data");
+const DATA_DIR =
+  process.env.KIMI_DATA_DIR ||
+  (fs.existsSync("/data") ? "/data" : path.resolve(process.cwd(), "data"));
 const STORE_FILE = path.join(DATA_DIR, "apps.json");
 
 function normalizeFp(fp?: string): string | undefined {
