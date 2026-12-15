@@ -47,10 +47,13 @@ export async function getCategorizedFeedEdge(
 
   const raw = (await Promise.all(jobs)).flat();
   const organized = deduplicateAndOrganize(raw, category);
-  await enrichPostersEdge(organized.slice(0, 24), category);
+  await enrichPostersEdge(organized.slice(0, 32), category);
   const merged = mergeSimilarByMetadata(organized);
+  // Prefer items with matched provider metadata (poster & rating) so raw unparsed cards don't clutter UI
+  const matchedOnly = merged.filter((i) => Boolean(i.poster));
+  const finalItems = matchedOnly.length >= 4 ? matchedOnly : merged;
 
-  const response = buildCategorizedBuckets(merged, category);
+  const response = buildCategorizedBuckets(finalItems, category);
   feedCache.set(category, { data: response, expiresAt: Date.now() + CACHE_TTL_MS });
   return response;
 }
@@ -183,28 +186,29 @@ async function enrichPostersEdge(items: OrganizedMediaItem[], fallbackCat: Media
 
       try {
         if (cat === "anime") {
-          // Primary: AniList GraphQL (fast, rich metadata + MAL ID)
-          const gqlRes = await fetch("https://graphql.anilist.co", {
-            method: "POST",
-            signal: AbortSignal.timeout(3500),
-            headers: { "Content-Type": "application/json", Accept: "application/json" },
-            body: JSON.stringify({
-              query: `query ($search: String) {
-                Media(search: $search, type: ANIME) {
-                  id
-                  idMal
-                  title { english romaji }
-                  description(asHtml: false)
-                  averageScore
-                  genres
-                  coverImage { extraLarge large }
-                  bannerImage
-                }
-              }`,
-              variables: { search: item.title },
-            }),
-          });
-          if (gqlRes.ok) {
+          const candidates = buildSearchCandidates(item.title);
+          for (const candidate of candidates) {
+            const gqlRes = await fetch("https://graphql.anilist.co", {
+              method: "POST",
+              signal: AbortSignal.timeout(3500),
+              headers: { "Content-Type": "application/json", Accept: "application/json" },
+              body: JSON.stringify({
+                query: `query ($search: String) {
+                  Media(search: $search, type: ANIME) {
+                    id
+                    idMal
+                    title { english romaji }
+                    description(asHtml: false)
+                    averageScore
+                    genres
+                    coverImage { extraLarge large }
+                    bannerImage
+                  }
+                }`,
+                variables: { search: candidate },
+              }),
+            });
+            if (!gqlRes.ok) continue;
             const gql = (await gqlRes.json()) as {
               data?: {
                 Media?: {
@@ -295,4 +299,13 @@ async function enrichPostersEdge(items: OrganizedMediaItem[], fallbackCat: Media
       }
     })
   );
+}
+
+function buildSearchCandidates(title: string): string[] {
+  const cleaned = title.replace(/[()[\]]/g, " ").replace(/\s+/g, " ").trim();
+  const words = cleaned.split(" ").filter(Boolean);
+  const candidates = [cleaned];
+  if (words.length > 4) candidates.push(words.slice(0, 4).join(" "));
+  if (words.length > 2) candidates.push(words.slice(0, 2).join(" "));
+  return Array.from(new Set(candidates)).filter((c) => c.length >= 2);
 }

@@ -127,14 +127,20 @@ export function parseReleaseTitle(rawTitle: string, category: MediaCategory): Pa
   let clean = working
     .replace(/\.[a-z0-9]{2,4}$/i, "")
     .replace(/\[[^\]]*\]/g, " ")
-    .replace(/\([^)]*(?:1080p|720p|480p|2160p|4k|x264|x265|hevc|av1|aac|flac|web|bluray|dual|sub|dub)[^)]*\)/gi, " ")
+    .replace(/\(\s*\)/g, " ")
+    .replace(/\([^)]*(?:1080p|720p|480p|2160p|4k|x264|x265|hevc|av1|aac|flac|web|bluray|dual|sub|dub|episode|series|ova|oad)[^)]*\)/gi, " ")
+    .replace(/\s*\|\s*.*$/, " ")
     .replace(SEASON_EP_REGEX, " ")
     .replace(/\b(?:S|Season\s*)\d{1,2}\b/gi, " ")
     .replace(/\s-\s\d{1,4}(?:v\d)?\b.*$/, " ")
+    .replace(/\s-\s*(?:EP?\s*)?\d{1,4}\b.*$/i, " ")
     .replace(RESOLUTION_REGEX, " ")
     .replace(CODEC_REGEX, " ")
     .replace(SOURCE_REGEX, " ")
-    .replace(/\b(dual[-.\s]?audio|multi[-.\s]?sub|complete|batch|repack|proper|uncensored|10bit|hdr|dv|ddp5\.1|aac|flac)\b/gi, " ");
+    .replace(/\b(?:NF|CR|ADN|BILI|AMZN|DSNP|HIDIVE|TWITCH|ATVP|HMAX|PMTP)\b/g, " ")
+    .replace(/\b(?:AAC\s*\d(?:\.\d|\s\d)?|DDP?\s*\d(?:\.\d|\s\d)?|FLAC|OPUS\s*\d?|AC3|EAC3|DTS|ATMOS)\b/gi, " ")
+    .replace(/\b(dual[-.\s]?audio|dual|eng|vostfr|multi[-.\s]?sub|multi|complete|batch|repack|proper|uncensored|10bit|hdr|dv)\b/gi, " ")
+    .replace(/\s+-[A-Za-z0-9_]+\s*$/, " ");
 
   if (year) clean = clean.replace(new RegExp(`\\(?${year}\\)?`, "g"), " ");
   if (releaseGroup && !bracketGroup) {
