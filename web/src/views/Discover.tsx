@@ -57,12 +57,46 @@ export default function Discover() {
   const [formatFilter, setFormatFilter] = useState<FormatFilter>("all");
   const [kimiFeeds, setKimiFeeds] = useState<KimiCategorizedFeeds | null>(null);
   const [kimiLoading, setKimiLoading] = useState(false);
+  const [bgScraping, setBgScraping] = useState(false);
+  const [scrapePage, setScrapePage] = useState(1);
 
   useEffect(() => {
     if (discoverMode !== "formats") return;
     let active = true;
     setKimiLoading(true);
-    fetchKimiFeeds(activeMediaType).then((data) => {
+    const mergeFeeds = (prev: KimiCategorizedFeeds | null, next: KimiCategorizedFeeds): KimiCategorizedFeeds => {
+      if (!prev) return next;
+      const seen = new Set(prev.items.map((i) => i.canonicalKey || i.id));
+      const added = next.items.filter((i) => !seen.has(i.canonicalKey || i.id));
+      return { ...next, items: [...prev.items, ...added] };
+    };
+    setScrapePage(1);
+    (async () => {
+      try {
+        const first = await fetchKimiFeeds(activeMediaType, false, 1);
+        if (!active) return;
+        if (first) setKimiFeeds(first);
+        setKimiLoading(false);
+
+        setBgScraping(true);
+        for (let p = 2; p <= 4 && active; p++) {
+          const more = await fetchKimiFeeds(activeMediaType, false, p);
+          if (!active) break;
+          if (more && more.items.length > 0) {
+            setKimiFeeds((prev) => mergeFeeds(prev, more));
+            setScrapePage(p);
+          }
+        }
+      } catch {
+        if (active) setKimiLoading(false);
+      } finally {
+        if (active) {
+          setKimiLoading(false);
+          setBgScraping(false);
+        }
+      }
+    })();
+    if (false) fetchKimiFeeds(activeMediaType).then((data) => {
       if (active) {
         setKimiFeeds(data);
         setKimiLoading(false);
@@ -72,6 +106,26 @@ export default function Discover() {
       active = false;
     };
   }, [activeMediaType, discoverMode]);
+
+  const handleScanMore = async () => {
+    if (bgScraping) return;
+    const nextP = scrapePage + 1;
+    setBgScraping(true);
+    try {
+      const more = await fetchKimiFeeds(activeMediaType, true, nextP);
+      if (more && more.items.length > 0) {
+        setKimiFeeds((prev) => {
+          if (!prev) return more;
+          const seen = new Set(prev.items.map((i) => i.canonicalKey || i.id));
+          const added = more.items.filter((i) => !seen.has(i.canonicalKey || i.id));
+          return { ...more, items: [...prev.items, ...added] };
+        });
+        setScrapePage(nextP);
+      }
+    } finally {
+      setBgScraping(false);
+    }
+  };
 
   const filteredScrapedItems = useMemo(() => {
     const items = kimiFeeds?.items || [];
@@ -417,6 +471,22 @@ export default function Discover() {
           </div>
         ) : filteredScrapedItems.length > 0 ? (
           <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 xl:grid-cols-6 gap-3.5 sm:gap-4 md:gap-5">
+            <div className="col-span-full flex items-center justify-between text-xs text-muted-foreground px-1">
+              <span>{filteredScrapedItems.length} scraped items</span>
+              {bgScraping ? (
+                <span className="inline-flex items-center gap-1.5 text-primary font-medium">
+                  <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                  Scraping more sources in background (batch {scrapePage + 1})...
+                </span>
+              ) : (
+                <button
+                  onClick={handleScanMore}
+                  className="px-3 py-1 rounded-lg bg-white/5 hover:bg-white/10 text-white/80 font-semibold cursor-pointer transition-colors"
+                >
+                  Scan More Sources
+                </button>
+              )}
+            </div>
             {filteredScrapedItems.map((item) => (
               <AnimeCard key={item.id} anime={item} />
             ))}

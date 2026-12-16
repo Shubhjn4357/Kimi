@@ -20,30 +20,34 @@ const metaCache = new Map<string, Partial<OrganizedMediaItem>>();
 
 export async function getCategorizedFeedEdge(
   category: MediaCategory,
-  forceRefresh = false
+  forceRefresh = false,
+  page = 1
 ): Promise<CategorizedFeedsResponse> {
-  const cached = feedCache.get(category);
+  const safePage = Math.max(1, page);
+  const cacheKey = `${category}:p${safePage}`;
+  const cached = feedCache.get(cacheKey);
   if (!forceRefresh && cached && cached.expiresAt > Date.now()) {
     return cached.data;
   }
 
-  if (!forceRefresh) {
+  if (!forceRefresh && safePage === 1) {
     const dbCached = await getCachedFeedFromDb(category);
-    if (dbCached && !dbCached.expired) {
-      feedCache.set(category, { data: dbCached.data, expiresAt: Date.now() + FEED_TTL_MS });
+    if (dbCached && !dbCached.expired && dbCached.data.items.length >= 12) {
+      feedCache.set(cacheKey, { data: dbCached.data, expiresAt: Date.now() + FEED_TTL_MS });
       return dbCached.data;
     }
   }
 
   const jobs: Promise<RawScrapedItem[]>[] = [];
   if (category === "anime") {
-    const [nyaaSeed, nyaaId, x1337, extT, aniUpd, aniPop] = await Promise.all([
+    const [nyaaSeed, nyaaId, apibayAnime, x1337, extT, aniUpd, aniPop] = await Promise.all([
       scrapeNyaaEdge({ category: "anime", sort: "seeders", limit: 35 }),
       scrapeNyaaEdge({ category: "anime", sort: "id", limit: 25 }),
+      scrapeApibayEdge({ category: "anime", limit: 25 }),
       scrape1337xEdge({ category: "anime", limit: 12 }),
       scrapeExtEdge({ category: "anime", mode: "trending", limit: 20 }),
-      fetchAnikotoCatalog("updated", 1).catch(() => ({ items: [] })),
-      fetchAnikotoCatalog("popular", 1).catch(() => ({ items: [] })),
+      fetchAnikotoCatalog("updated", safePage).catch(() => ({ items: [] })),
+      fetchAnikotoCatalog("popular", safePage).catch(() => ({ items: [] })),
     ]);
 
     const anikotoRaw: RawScrapedItem[] = [...aniUpd.items, ...aniPop.items].map((c) => ({
@@ -58,10 +62,11 @@ export async function getCategorizedFeedEdge(
       publishedAt: new Date().toISOString(),
     }));
 
-    jobs.push(Promise.resolve([...nyaaSeed, ...nyaaId, ...x1337, ...extT, ...anikotoRaw]));
+    jobs.push(Promise.resolve([...nyaaSeed, ...nyaaId, ...apibayAnime, ...x1337, ...extT, ...anikotoRaw]));
   } else {
     const cinemetaTop = await fetchCinemetaCatalog(category);
-    const topIds = cinemetaTop.slice(0, 6);
+    const startIdx = ((safePage - 1) * 8) % Math.max(1, cinemetaTop.length);
+    const topIds = cinemetaTop.slice(startIdx, startIdx + 8);
     jobs.push(
       ...topIds.map((m) =>
         fetchTorrentioStreams({
@@ -73,24 +78,29 @@ export async function getCategorizedFeedEdge(
         })
       ),
       scrapeApibayEdge({ category, limit: 35 }),
-      ...(category === "movie" ? [fetchYtsMoviesSafe(20)] : []),
+      ...(category === "movie" ? [fetchYtsMoviesSafe(25)] : []),
       scrape1337xEdge({ category, limit: 12 }),
-      scrapeExtEdge({ category, mode: "trending", limit: 20 })
+      scrapeExtEdge({ category, mode: safePage % 2 === 0 ? "latest" : "trending", limit: 25 })
     );
   }
 
   const raw = (await Promise.all(jobs)).flat();
   const organized = deduplicateAndOrganize(raw, category);
-  await enrichPostersEdge(organized.slice(0, 32), category);
+  await enrichPostersEdge(organized.slice(0, 48), category);
   const merged = mergeSimilarByMetadata(organized);
-  // Prefer items with matched provider metadata (poster & rating) so raw unparsed cards don't clutter UI
   const matchedOnly = merged.filter((i) => Boolean(i.poster));
-  const finalItems = matchedOnly.length >= 4 ? matchedOnly : merged;
+  const unmatched = merged.filter((i) => !i.poster);
+  const finalItems =
+    matchedOnly.length >= 18
+      ? matchedOnly
+      : [...matchedOnly, ...unmatched].slice(0, 48);
 
   const response = buildCategorizedBuckets(finalItems, category);
   if (finalItems.length > 0) {
-    feedCache.set(category, { data: response, expiresAt: Date.now() + FEED_TTL_MS });
-    await saveFeedToDb(category, response);
+    feedCache.set(cacheKey, { data: response, expiresAt: Date.now() + FEED_TTL_MS });
+    if (safePage === 1) {
+      await saveFeedToDb(category, response);
+    }
   }
   return response;
 }

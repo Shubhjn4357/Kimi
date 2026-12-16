@@ -16,3 +16,7 @@ backend/data/
 *.log
 .DS_Store
 Thumbs.db
+
+.wrangler/
+web/.wrangler/
+web/.open-next/

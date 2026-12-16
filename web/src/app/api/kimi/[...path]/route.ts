@@ -123,7 +123,8 @@ export async function GET(
       const { getCategorizedFeedEdge } = await import("../../../../lib/kimi/feeds");
       const cat = parseCategory(req.nextUrl.searchParams.get("category"));
       const refresh = req.nextUrl.searchParams.get("refresh") === "true";
-      return NextResponse.json(await getCategorizedFeedEdge(cat, refresh));
+      const page = Math.max(1, Number(req.nextUrl.searchParams.get("page") || "1"));
+      return NextResponse.json(await getCategorizedFeedEdge(cat, refresh, page));
     }
 
     if (route === "feeds/trending") {

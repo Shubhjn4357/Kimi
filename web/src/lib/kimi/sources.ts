@@ -248,26 +248,46 @@ export async function scrapeExtEdge(options: {
   const html = await safeFetchText(url, 5000);
   if (!html) return [];
   const items: RawScrapedItem[] = [];
+  const pendingDetail: Array<{ item: RawScrapedItem; detailUrl: string }> = [];
   const trRegex = /<tr[^>]*>([\s\S]*?)<\/tr>/gi;
   let m: RegExpExecArray | null;
   while ((m = trRegex.exec(html)) !== null && items.length < (options.limit ?? 25)) {
     const row = m[1];
     const mag = row.match(/href="(magnet:\?xt=urn:btih:[^"]+)"/i);
-    if (!mag) continue;
-    const titleMatch = row.match(/title="([^"]{4,})"/i) || row.match(/<a[^>]+href="\/[^"]+"[^>]*>([^<]{4,})<\/a>/i);
-    const rawTitle = stripTags(titleMatch?.[1] || "");
+    const titleMatch =
+      row.match(/title="([^"]{4,})"/i) ||
+      row.match(/<a[^>]+href="(\/[^"]+)"[^>]*>([^<]{4,})<\/a>/i);
+    const hrefMatch = row.match(/<a[^>]+href="(\/[^"]+)"/i);
+    const rawTitle = stripTags(titleMatch?.[2] || titleMatch?.[1] || "");
     if (!rawTitle) continue;
-    items.push({
+    const seedMatch = row.match(/class="[^"]*seed[^"]*"[^>]*>(\d+)/i);
+    const item: RawScrapedItem = {
       site: "ext",
       rawTitle,
       category,
-      magnet: mag[1].replace(/&amp;/g, "&"),
+      magnet: mag ? mag[1].replace(/&amp;/g, "&") : undefined,
+      pageUrl: hrefMatch ? `https://ext.to${hrefMatch[1]}` : undefined,
       size: "Unknown",
       sizeBytes: 0,
-      seeders: 0,
+      seeders: parseInt(seedMatch?.[1] || "0", 10) || 0,
       leechers: 0,
       publishedAt: new Date().toISOString(),
-    });
+    };
+    items.push(item);
+    if (!item.magnet && item.pageUrl && pendingDetail.length < 6) {
+      pendingDetail.push({ item, detailUrl: item.pageUrl });
+    }
   }
-  return items;
+
+  if (pendingDetail.length > 0) {
+    await Promise.all(
+      pendingDetail.map(async ({ item, detailUrl }) => {
+        const detail = await safeFetchText(detailUrl, 4000);
+        if (!detail) return;
+        const mag = detail.match(/href="(magnet:\?xt=urn:btih:[^"]+)"/i);
+        if (mag) item.magnet = mag[1].replace(/&amp;/g, "&");
+      })
+    );
+  }
+  return items.filter((i) => Boolean(i.magnet || i.pageUrl));
 }

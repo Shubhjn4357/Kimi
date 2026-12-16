@@ -106,13 +106,14 @@ export interface RegisteredApp {
 
 export async function fetchKimiFeeds(
   category: KimiCategory,
-  refresh = false
+  refresh = false,
+  page = 1
 ): Promise<KimiCategorizedFeeds | null> {
-  const key = `kimi_feeds_${getBackendBaseUrl()}_${category}`;
+  const key = `kimi_feeds_${getBackendBaseUrl()}_${category}_p${page}`;
   const fetcher = async () => {
     try {
       const res = await fetch(
-        buildKimiUrl(`/api/kimi/feeds/all?category=${category}${refresh ? "&refresh=true" : ""}`),
+        buildKimiUrl(`/api/kimi/feeds/all?category=${category}&page=${page}${refresh ? "&refresh=true" : ""}`),
         { headers: kimiHeaders(), signal: AbortSignal.timeout(12000) }
       );
       if (!res.ok) return null;
@@ -121,7 +122,7 @@ export async function fetchKimiFeeds(
       return null;
     }
   };
-  return refresh ? fetcher() : cachedFetch(key, fetcher, 5 * 60 * 1000);
+  return refresh || page > 1 ? fetcher() : cachedFetch(key, fetcher, 5 * 60 * 1000);
 }
 
 export async function searchKimiTorrents(
